@@ -1,0 +1,13 @@
+{
+  "sources": [
+    {
+      "id": "bgs",
+      "name": "British Geological Survey",
+      "shortName": "BGS",
+      "projectsList": "https://osgeodev.bgs.ac.uk/api/v1/buckets/3ddata/objects/download?prefix=projectsList.json",
+      "mirror": "data/bgs/projectsList.json",
+      "prefer": "live",
+      "homepage": "https://www.bgs.ac.uk"
+    }
+  ]
+}
