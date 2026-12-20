@@ -1,13 +1,40 @@
 // Loading catalogues (projectsList.json), projects (project.json) and asset URLs.
 //
 // Data is read live from the publisher (e.g. osgeodev.bgs.ac.uk) when the page opens.
-// Two optional helpers exist for when the browser is not allowed to read it (CORS):
+// Helpers for when the browser is not allowed to read it directly (CORS):
 //  - `npm run dev` proxies the live hosts through the Vite dev server (see vite.config.js);
+//  - a deployment can proxy them on its own origin and say so in config.json (the Docker image
+//    does this; see docker/ and docs/5-technical/docker.md);
 //  - a source may name a `mirror` (built by scripts/mirror.mjs), tried only if present.
 
 import { resolveRef, pickLang, normaliseCrs } from './urls.js';
 
-const DEV_PROXIED_HOSTS = ['osgeodev.bgs.ac.uk'];
+/** Hosts that a same-origin proxy may serve, at `<liveProxy><host><path>?<query>`. */
+export const PROXIED_HOSTS = ['osgeodev.bgs.ac.uk'];
+
+/**
+ * Deployment settings read from config.json next to index.html. GitHub Pages ships the default
+ * (no proxy); the Docker image serves its own config.json with `liveProxy: "__live/"`.
+ * `liveProxy` is a path relative to the page, so the site also works under a sub-path.
+ */
+const runtime = { liveProxy: null };
+
+/** Load config.json once, before any data is fetched. Missing or invalid files mean defaults. */
+export async function loadRuntimeConfig(fetchImpl = (...a) => fetch(...a)) {
+  try {
+    const res = await fetchImpl(new URL('config.json', document.baseURI), { cache: 'no-store' });
+    if (res.ok) setRuntimeConfig(await res.json());
+  } catch {
+    // No config.json (or not JSON): keep the defaults.
+  }
+  return { ...runtime };
+}
+
+/** Set runtime options; unknown keys are ignored and `liveProxy` must be a relative path. */
+export function setRuntimeConfig(cfg = {}) {
+  const p = cfg?.liveProxy;
+  runtime.liveProxy = typeof p === 'string' && /^[A-Za-z0-9._~/-]*\/$/.test(p) && !p.startsWith('//') ? p : null;
+}
 
 export class DataAccessError extends Error {
   /** @param {string} message @param {{url:string, kind:'blocked'|'http'|'parse', status?:number}} info */
@@ -18,11 +45,15 @@ export class DataAccessError extends Error {
   }
 }
 
-/** The URL to actually request: same as `url`, except through the dev proxy in `npm run dev`. */
+/**
+ * The URL to actually request: same as `url`, except for proxied hosts when a proxy is available
+ * (the dev server in `npm run dev`, or `liveProxy` from config.json).
+ */
 export function fetchUrl(url) {
   const u = new URL(url, location.href);
-  if (import.meta.env.DEV && DEV_PROXIED_HOSTS.includes(u.host)) {
-    return new URL(`/__live/${u.host}${u.pathname}${u.search}`, location.href).href;
+  const prefix = import.meta.env?.DEV ? '/__live/' : runtime.liveProxy;
+  if (prefix && PROXIED_HOSTS.includes(u.host)) {
+    return new URL(`${prefix}${u.host}${u.pathname}${u.search}`, document.baseURI).href;
   }
   return u.href;
 }
@@ -157,7 +188,8 @@ export function explainAccessError(err) {
         `(https://geo3d.pgi.gov.pl) read them from a browser. Pages on other sites, including this one ` +
         `at ${location.origin}, are blocked. The fix is on the data server: send ` +
         `"Access-Control-Allow-Origin: *" (or this site's origin) on GET responses. ` +
-        `Until then, run the viewer locally with "npm run dev", which proxies the data.`,
+        `Until then, run the viewer with Docker ("docker compose up") or locally with "npm run dev"; ` +
+        `both proxy the data.`,
     };
   }
   if (err.kind === 'http') return { title: `The data server returned an error (${err.status})`, body: err.url };

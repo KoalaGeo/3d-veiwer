@@ -1,0 +1,34 @@
+---
+title: Changelog
+status: current
+updated: 2026-12-20
+---
+
+# Changelog
+
+> Version history and completed features.
+
+## 2026-12-20
+
+### Deployment — Docker
+- Added a multi-stage `Dockerfile`: Node build (with tests), then nginx as a non-root user
+- Added a same-origin, read-only proxy for the osgeodev model store at `/__live/`, so the viewer
+  works whatever osgeodev's CORS policy
+- Added a proxy cache (1 hour by default, served stale if osgeodev is down) and gzip for model files
+- Added security headers, including a Content-Security-Policy
+- Added `compose.yaml` with a hardened `viewer` service and a `dev` profile, plus `.env.example`
+- Added `config.json` runtime settings; the page reads it before fetching data
+- Added this documentation tree
+
+### Vocabulary Lookup
+- Live BGS Lexicon card in the inspect popup and the layer tree (**info**)
+- Rock Classification Scheme rock type when the file name carries one
+- SPARQL name suggestions for unmatched codes; deprecated entries ranked last and tagged
+- Warning when the Lexicon name does not fit the layer name
+- RCS PIDs use `EarthMaterialClass/RockClassAll`
+
+### Core Viewer, Boreholes and Sections
+- Catalogue with map and cards, loading live from osgeodev
+- 3D viewer with closed solids, layer tree, slice box and inspect tool
+- Virtual boreholes and cross-sections with CSV/SVG export
+- GitHub Pages workflow and optional data mirror

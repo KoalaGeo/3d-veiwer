@@ -10,6 +10,19 @@ GitHub Pages.
 Inspired by the [PGI Geo3D viewer](https://geo3d.pgi.gov.pl/) and the
 [AuScope 3D Geological Models Portal](https://github.com/AuScope/geomodelportal).
 
+## Quick Start
+
+```bash
+# Docker: site + same-origin proxy for the BGS data (works today, whatever osgeodev's CORS header)
+docker compose up -d          # http://localhost:8080
+
+# Development with live reload
+npm install && npm run dev    # http://localhost:5173
+```
+
+📚 Full documentation: [docs/README.md](docs/README.md) (vision, specifications, features, roadmap,
+setup, Docker and deployment).
+
 ## Features
 
 - **Model catalogue**: a map of model footprints plus cards with descriptions, read from `projectsList.json`.
@@ -78,10 +91,12 @@ Access-Control-Allow-Origin: *
 back the requesting origin when it is PGI's or this site's. Nothing in the viewer needs to change
 after that.
 
-While waiting there are two workarounds:
+While waiting there are three workarounds:
 
-1. **Local development works today:** `npm run dev` proxies osgeodev through the Vite dev server.
-2. **Optional mirror (off by default):** set the repository variable `MIRROR_DATA=true`. The Pages
+1. **Docker works today:** `docker compose up -d` serves the site with nginx and proxies osgeodev on
+   the same origin, with a cache. See [docs/5-technical/docker.md](docs/5-technical/docker.md).
+2. **Local development works today:** `npm run dev` proxies osgeodev through the Vite dev server.
+3. **Optional mirror (off by default):** set the repository variable `MIRROR_DATA=true`. The Pages
    build then copies the data (~135 MB) into the site as a fallback. Check the data licence first:
    the model descriptions say "© UKRI British Geological Survey. All rights reserved".
 
@@ -93,6 +108,19 @@ npm run dev        # http://localhost:5173 (live data via the dev proxy; honours
 npm test           # unit tests (grid sampling, mesh closure, borehole, section, URL resolution)
 npm run build      # static site in dist/
 ```
+
+## Run with Docker
+
+```bash
+cp .env.example .env          # optional: change the port, proxy or cache settings
+docker compose up -d          # build and start on http://localhost:8080
+docker compose --profile dev up dev   # or: dev server with live reload on :5173
+```
+
+The image builds and tests the site, then serves it with nginx as a non-root user on a read-only
+filesystem. `/__live/osgeodev.bgs.ac.uk/…` is a narrow, read-only proxy (GET only, one endpoint)
+with a one-hour cache, and `/config.json` tells the page to use it. Details:
+[docs/5-technical/docker.md](docs/5-technical/docker.md).
 
 ## Deploy to GitHub Pages
 
@@ -128,6 +156,9 @@ Its server must send a CORS header that allows this site.
 | `src/viewer/viewerView.js` | Viewer page UI |
 | `src/catalogue/catalogueView.js` | Landing page (Leaflet map + cards) |
 | `scripts/mirror.mjs` | Optional data mirror |
+| `Dockerfile`, `compose.yaml`, `docker/` | Container image: nginx, same-origin proxy, cache, security headers |
+| `public/config.json` | Runtime settings (whether to use a same-origin proxy) |
+| `docs/` | Documentation |
 
 ## Known data issue
 

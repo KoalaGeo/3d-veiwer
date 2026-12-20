@@ -207,3 +207,28 @@ test('vocab suggestions fall back to the longest distinctive word when only depr
   const none = await createVocabClient(async () => ({ ok: true, json: async () => ({ results: { bindings: [] } }) })).suggest('Mid sand');
   assert.deepEqual(none, { term: 'mid sand', items: [] }, 'short and generic words are not searched alone');
 });
+
+test('runtime config: same-origin proxy prefix for live hosts only, relative to the page', async () => {
+  globalThis.location = new URL('https://viewer.example/sub/');
+  globalThis.document = { baseURI: 'https://viewer.example/sub/index.html' };
+  try {
+    const { fetchUrl, setRuntimeConfig, loadRuntimeConfig } = await import('../src/data/catalogue.js');
+    const live = 'https://osgeodev.bgs.ac.uk/api/v1/buckets/3ddata/objects/download?prefix=067_Knowsley%2Fproject.json';
+    assert.equal(fetchUrl(live), live, 'no proxy by default (GitHub Pages)');
+    setRuntimeConfig({ liveProxy: '__live/' });
+    assert.equal(fetchUrl(live), 'https://viewer.example/sub/__live/osgeodev.bgs.ac.uk/api/v1/buckets/3ddata/objects/download?prefix=067_Knowsley%2Fproject.json');
+    assert.equal(fetchUrl('https://data.bgs.ac.uk/id/x'), 'https://data.bgs.ac.uk/id/x', 'other hosts are fetched directly');
+    for (const bad of ['//evil.example/', 'https://evil.example/', 'javascript:x/', '__live', 42]) {
+      setRuntimeConfig({ liveProxy: bad });
+      assert.equal(fetchUrl(live), live, `rejects ${bad}`);
+    }
+    const cfg = await loadRuntimeConfig(async () => ({ ok: true, json: async () => ({ liveProxy: '__live/' }) }));
+    assert.equal(cfg.liveProxy, '__live/');
+    const missing = await loadRuntimeConfig(async () => { throw new TypeError('offline'); });
+    assert.equal(missing.liveProxy, '__live/', 'a failed fetch keeps the current settings');
+    setRuntimeConfig({});
+  } finally {
+    delete globalThis.location;
+    delete globalThis.document;
+  }
+});

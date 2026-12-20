@@ -1,0 +1,14 @@
+.git
+.github
+node_modules
+dist
+public/data
+docs
+*.md
+!README.md
+.env
+.env.*
+compose.yaml
+Dockerfile
+.dockerignore
+.DS_Store

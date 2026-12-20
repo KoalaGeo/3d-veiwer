@@ -1,0 +1,117 @@
+# Site configuration for the Geo3D Model Explorer. Rendered at start-up by the nginx entrypoint:
+# only ${GEO3D_*} and ${NGINX_LOCAL_RESOLVERS} are replaced (NGINX_ENVSUBST_FILTER).
+
+proxy_cache_path /var/cache/nginx/geo3d levels=1:2 keys_zone=geo3d:10m
+                 max_size=${GEO3D_CACHE_MAX_SIZE} inactive=7d use_temp_path=off;
+
+server {
+  listen 8080;
+  server_name _;
+  root /usr/share/nginx/html;
+  index index.html;
+
+  include /etc/nginx/snippets/headers.conf;
+
+  gzip on;
+  gzip_vary on;
+  gzip_min_length 1024;
+  gzip_proxied any;
+  # .g3d model files are text served as application/octet-stream.
+  gzip_types text/css text/plain application/javascript application/json image/svg+xml application/octet-stream;
+
+  set $geo3d_live_proxy ${GEO3D_LIVE_PROXY};
+
+  location = /healthz {
+    access_log off;
+    default_type text/plain;
+    return 200 "ok\n";
+  }
+
+  # Tells the page whether to use the proxy below (see src/data/catalogue.js).
+  location = /config.json {
+    default_type application/json;
+    include /etc/nginx/snippets/headers.conf;
+    add_header Cache-Control "no-cache" always;
+    return 200 '${GEO3D_CONFIG_JSON}';
+  }
+
+  location = /index.html {
+    include /etc/nginx/snippets/headers.conf;
+    add_header Cache-Control "no-cache" always;
+  }
+
+  location = /sources.json {
+    include /etc/nginx/snippets/headers.conf;
+    add_header Cache-Control "no-cache" always;
+  }
+
+  # Vite puts a content hash in every file name under assets/, so they never change.
+  location /assets/ {
+    include /etc/nginx/snippets/headers.conf;
+    add_header Cache-Control "public, max-age=31536000, immutable" always;
+    try_files $uri =404;
+  }
+
+  location / {
+    try_files $uri $uri/ =404;
+  }
+
+  # Same-origin, read-only proxy for the BGS model store, so browsers are not blocked by its
+  # CORS policy. Only GET/HEAD of the MinIO object-download endpoint is passed on.
+  location ~ "^/__live/osgeodev\.bgs\.ac\.uk(?<geo3d_path>/api/v1/buckets/[A-Za-z0-9._-]+/objects/download)$" {
+    if ($geo3d_live_proxy != on) {
+      return 404;
+    }
+    limit_except GET {
+      deny all;
+    }
+
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=300s;
+    resolver_timeout 5s;
+    set $geo3d_upstream ${GEO3D_OSGEODEV_UPSTREAM};
+    proxy_pass $geo3d_upstream$geo3d_path$is_args$args;
+
+    proxy_http_version 1.1;
+    proxy_set_header Host ${GEO3D_OSGEODEV_HOST};
+    proxy_set_header Accept-Encoding gzip;
+    proxy_set_header Cookie "";
+    proxy_set_header Origin "";
+    proxy_set_header Referer "";
+    proxy_connect_timeout 10s;
+    proxy_read_timeout 120s;
+
+    proxy_ssl_server_name on;
+    proxy_ssl_name ${GEO3D_OSGEODEV_HOST};
+    proxy_ssl_verify on;
+    proxy_ssl_verify_depth 3;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+
+    # The upstream's cookies, CORS and page headers mean nothing on this origin.
+    proxy_hide_header Set-Cookie;
+    proxy_hide_header Access-Control-Allow-Origin;
+    proxy_hide_header Content-Security-Policy;
+    proxy_hide_header X-Frame-Options;
+    proxy_hide_header X-XSS-Protection;
+    proxy_hide_header Content-Disposition;
+    proxy_hide_header Cache-Control;
+    proxy_hide_header Expires;
+
+    # The store answers gzip; clients that cannot read gzip get it decompressed.
+    gunzip on;
+
+    proxy_cache geo3d;
+    proxy_cache_key $geo3d_path$is_args$args;
+    proxy_cache_valid 200 ${GEO3D_CACHE_TTL};
+    proxy_ignore_headers Set-Cookie Cache-Control Expires Vary;
+    proxy_no_cache ${GEO3D_NO_CACHE};
+    proxy_cache_bypass ${GEO3D_NO_CACHE};
+    proxy_cache_lock on;
+    proxy_cache_lock_timeout 120s;
+    proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+    proxy_cache_background_update on;
+
+    include /etc/nginx/snippets/headers.conf;
+    add_header Cache-Control "public, max-age=300" always;
+    add_header X-Cache-Status $upstream_cache_status always;
+  }
+}

@@ -1,0 +1,37 @@
+#!/bin/sh
+# Sourced by the nginx entrypoint before the templates are rendered (see docs/5-technical/docker.md).
+# Sets defaults, checks values, and derives the variables used in geo3d.conf.template.
+
+mkdir -p /tmp/nginx/conf.d
+
+geo3d_fail() {
+  echo "geo3d: $1" >&2
+  exit 1
+}
+
+export GEO3D_LIVE_PROXY="${GEO3D_LIVE_PROXY:-on}"
+export GEO3D_CACHE="${GEO3D_CACHE:-on}"
+export GEO3D_CACHE_TTL="${GEO3D_CACHE_TTL:-1h}"
+export GEO3D_CACHE_MAX_SIZE="${GEO3D_CACHE_MAX_SIZE:-2g}"
+export GEO3D_OSGEODEV_UPSTREAM="${GEO3D_OSGEODEV_UPSTREAM:-https://osgeodev.bgs.ac.uk}"
+
+case "$GEO3D_LIVE_PROXY" in on|off) ;; *) geo3d_fail "GEO3D_LIVE_PROXY must be on or off" ;; esac
+case "$GEO3D_CACHE" in on|off) ;; *) geo3d_fail "GEO3D_CACHE must be on or off" ;; esac
+echo "$GEO3D_CACHE_TTL" | grep -Eq '^[0-9]+[smhd]$' || geo3d_fail "GEO3D_CACHE_TTL must look like 30m, 1h or 1d"
+echo "$GEO3D_CACHE_MAX_SIZE" | grep -Eq '^[0-9]+[kmg]$' || geo3d_fail "GEO3D_CACHE_MAX_SIZE must look like 500m or 2g"
+echo "$GEO3D_OSGEODEV_UPSTREAM" | grep -Eq '^https?://[A-Za-z0-9.-]+(:[0-9]+)?$' \
+  || geo3d_fail "GEO3D_OSGEODEV_UPSTREAM must be a scheme and host, such as https://osgeodev.bgs.ac.uk"
+
+# Host name for the Host header and TLS SNI/verification.
+GEO3D_OSGEODEV_HOST="$(echo "$GEO3D_OSGEODEV_UPSTREAM" | sed -E 's#^[a-z]+://([^/:]+).*#\1#')"
+export GEO3D_OSGEODEV_HOST
+
+# proxy_no_cache / proxy_cache_bypass treat any value but "" and "0" as "do not cache".
+if [ "$GEO3D_CACHE" = on ]; then export GEO3D_NO_CACHE=0; else export GEO3D_NO_CACHE=1; fi
+
+# What the page reads from /config.json: where to find the same-origin proxy, if any.
+if [ "$GEO3D_LIVE_PROXY" = on ]; then
+  export GEO3D_CONFIG_JSON='{"liveProxy":"__live/"}'
+else
+  export GEO3D_CONFIG_JSON='{"liveProxy":null}'
+fi

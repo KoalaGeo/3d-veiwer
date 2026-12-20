@@ -1,0 +1,50 @@
+# Geo3D Model Explorer
+#   docker compose up -d                   # build and run on http://localhost:8080
+#   docker compose --profile dev up dev    # Vite dev server with live reload on http://localhost:5173
+# Settings: copy .env.example to .env. Docs: docs/5-technical/docker.md
+
+name: geo3d-viewer
+
+services:
+  viewer:
+    build:
+      context: .
+      args:
+        MIRROR_DATA: ${MIRROR_DATA:-false}
+    image: geo3d-model-viewer:latest
+    ports:
+      - "${GEO3D_PORT:-8080}:8080"
+    environment:
+      GEO3D_LIVE_PROXY: ${GEO3D_LIVE_PROXY:-on}
+      GEO3D_CACHE: ${GEO3D_CACHE:-on}
+      GEO3D_CACHE_TTL: ${GEO3D_CACHE_TTL:-1h}
+      GEO3D_CACHE_MAX_SIZE: ${GEO3D_CACHE_MAX_SIZE:-2g}
+      GEO3D_OSGEODEV_UPSTREAM: ${GEO3D_OSGEODEV_UPSTREAM:-https://osgeodev.bgs.ac.uk}
+    volumes:
+      - geo3d-cache:/var/cache/nginx
+    tmpfs:
+      - /tmp
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  dev:
+    profiles: ["dev"]
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm ci --no-audit --no-fund && npm run dev -- --host 0.0.0.0 --port 5173"
+    ports:
+      - "${GEO3D_DEV_PORT:-5173}:5173"
+    environment:
+      # The dev server proxies osgeodev itself; pass an outbound proxy through if you need one.
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+    volumes:
+      - .:/app
+      - dev-node-modules:/app/node_modules
+
+volumes:
+  geo3d-cache:
+  dev-node-modules:

@@ -1,6 +1,6 @@
 import './style.css';
 import { mountCatalogue } from './catalogue/catalogueView.js';
-import { loadSources, loadProject, explainAccessError } from './data/catalogue.js';
+import { loadSources, loadProject, explainAccessError, loadRuntimeConfig } from './data/catalogue.js';
 import { el } from './viewer/panels.js';
 
 const app = document.getElementById('app');
@@ -49,5 +49,8 @@ function hasWebGL() {
   }
 }
 
-window.addEventListener('hashchange', route);
-route();
+// config.json says whether this deployment proxies the data hosts; read it before any data.
+loadRuntimeConfig().then(() => {
+  window.addEventListener('hashchange', route);
+  route();
+});
