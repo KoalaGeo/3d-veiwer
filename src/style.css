@@ -125,11 +125,33 @@ table.kv td { padding: 2px 0; overflow-wrap: anywhere; }
 .compass svg { display: block; }
 .statusbar { position: absolute; left: 12px; bottom: 10px; background: rgba(255,255,255,0.9); padding: 4px 9px; border-radius: 6px; font-variant-numeric: tabular-nums; font-size: 12.5px; box-shadow: 0 1px 4px rgba(0,0,0,0.12); max-width: calc(100% - 24px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .popup, .tooltip { position: absolute; background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow); padding: 10px 12px; z-index: 5; }
-.popup { width: 270px; }
+.popup { width: 300px; max-height: calc(100% - 16px); overflow: auto; }
 .popup .close { position: absolute; right: 6px; top: 4px; border: 0; background: none; font-size: 18px; padding: 0 6px; }
 .popup-title { display: flex; align-items: center; padding-right: 18px; }
 .popup-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .popup .vocab { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12.5px; }
+.vocab-card { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; }
+.vocab-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.vocab-kicker { font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.spinner.small { width: 10px; height: 10px; border-width: 2px; }
+.vocab-name { font-weight: 600; margin-bottom: 4px; }
+.vocab-card code { font-size: 11px; background: #eef2f6; border-radius: 3px; padding: 0 4px; font-weight: 400; }
+.vocab-card a { text-decoration: none; }
+.vocab-card a:hover { text-decoration: underline; }
+.vocab-card .kv { margin: 2px 0 4px; }
+.vocab-card .kv td { vertical-align: top; }
+.vocab-card p { margin: 4px 0 0; line-height: 1.4; }
+.vocab-card .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin: 0; }
+.vocab-card .clamp.short { -webkit-line-clamp: 2; }
+.vocab-card .clamp.open { display: block; -webkit-line-clamp: unset; }
+.vocab-card .more { font-size: 12px; padding: 0; }
+.vocab-card ul { margin: 4px 0 0; padding-left: 16px; }
+.vocab-card li { margin: 2px 0; }
+.vocab-missing { margin: 0 0 4px; }
+.vocab-warn { color: #8a5a00; background: #fff6e0; border-radius: 4px; padding: 4px 6px; margin: 0 0 6px !important; }
+.vocab-rcs { margin-top: 4px; }
+.vocab-foot { margin-top: 6px; font-size: 11px; }
+.vocab-card .tag { margin-left: 4px; font-size: 10.5px; color: #8a5a00; border: 1px solid #e6c98a; border-radius: 3px; padding: 0 3px; font-weight: 400; }
 .tooltip { pointer-events: none; font-size: 12.5px; padding: 6px 9px; }
 .banner:not(.static) { position: absolute; left: 50%; top: 60px; transform: translateX(-50%); width: min(640px, calc(100% - 24px)); z-index: 6; box-shadow: var(--shadow); }
 .toast { position: absolute; left: 50%; bottom: 44px; transform: translate(-50%, 20px); background: rgba(29,39,51,0.92); color: #fff; padding: 7px 12px; border-radius: 6px; opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none; }

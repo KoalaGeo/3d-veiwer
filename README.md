@@ -24,8 +24,23 @@ Inspired by the [PGI Geo3D viewer](https://geo3d.pgi.gov.pl/) and the
   vertical exaggeration, a hover readout linked to a cursor in 3D, a 3D "fence", an optional cut of the
   model along the line, CSV/SVG download, and click-to-drill.
 - **Slice box**: trim by easting, northing and elevation. Cut faces are drawn solid in each unit's colour.
-- **Inspect**: click a unit for its name, the depths at that point, and inferred BGS Lexicon /
-  Rock Classification Scheme links.
+- **Inspect**: click a unit for its name and the depths at that point.
+- **Live BGS Lexicon lookup** (BGS models): the inspect popup, and the **info** button on each row of the
+  layer tree, show what the unit is, read live from [data.bgs.ac.uk](https://data.bgs.ac.uk): name, rank,
+  age, parent unit, lithology and definition, plus the Rock Classification Scheme rock type when the file
+  name carries one (`ALV-XSZC.g3d`). Every name links to its persistent identifier (PID) with `.html`
+  added, which redirects to the page on the BGS vocabulary server (vocab.bgs.ac.uk).
+  - Codes are **inferred from layer file names** (`alv_1.g3d` → ALV, `w_ssg.g3d` → SSG, `peat3.g3d` →
+    PEAT3, then PEAT). The card says so.
+  - If a code has no Lexicon entry (e.g. `CHLK`), the card lists Lexicon units whose names match the
+    layer's name, from the data.bgs.ac.uk SPARQL endpoint, clearly marked as unconfirmed suggestions.
+  - If the entry's name shares no distinctive word with the layer's name, the card warns that the
+    inferred code may be the wrong unit. Deprecated Lexicon entries are tagged.
+  - Across the 8 current BGS models (178 layers), 162 codes resolve, 15 do not (14 of those get name
+    suggestions), and 13 resolved codes get the name-mismatch warning.
+  - data.bgs.ac.uk sends CORS headers for any origin, so this works from GitHub Pages as it is. BGS
+    vocabulary content is shown to the user only; see the
+    [BGS TDM policy](https://data.bgs.ac.uk/licences/tdm-policy.json) before reusing it.
 - **About**: the model's description, sanitised, with extent, grid size, CRS and a link to the source data.
 
 Section and borehole values are interpolated on exactly the triangles drawn in 3D, so the 2D and 3D
@@ -108,6 +123,8 @@ Its server must send a CORS header that allows this site.
 | `src/viewer/picking.js` | Mouse picking by ray-marching the grids |
 | `src/viewer/scene.js` | three.js scene, clipping (slice/cut) with solid cut faces, markers |
 | `src/viewer/panels.js` | SVG section and borehole log rendering |
+| `src/data/vocab.js` | Lexicon/RCS codes from file names, PIDs, live data.bgs.ac.uk client (JSON-LD + SPARQL) |
+| `src/viewer/vocabCard.js` | The live Lexicon card in the inspect and layer-info popups |
 | `src/viewer/viewerView.js` | Viewer page UI |
 | `src/catalogue/catalogueView.js` | Landing page (Leaflet map + cards) |
 | `scripts/mirror.mjs` | Optional data mirror |
@@ -119,5 +136,5 @@ The viewer marks that unit as unavailable and loads the rest.
 
 ## Credits
 
-Model data © UKRI British Geological Survey. Geo3D format and viewer concept: Polish Geological
+Model data and BGS Lexicon / Rock Classification Scheme content © UKRI British Geological Survey. Geo3D format and viewer concept: Polish Geological
 Institute – National Research Institute. Basemap © OpenStreetMap contributors.

@@ -116,3 +116,94 @@ test('section samples a polyline and finds layer runs', () => {
   assert.ok(sec.x[s] >= 1000 - 1e-9 && sec.x[e] <= 1020 + 1e-9);
   assert.ok(sec.zMax <= 12 + 1e-5 && sec.zMin === -5);
 });
+
+test('vocab: codes from file names and PID .html links', async () => {
+  const { codesFromFile, lexiconLinksFor, searchTermFor, pidPage, namesAgree } = await import('../src/data/vocab.js');
+  assert.deepEqual(codesFromFile('ALV-XSZC.g3d'), { lex: 'ALV', alt: null, rcs: 'XSZC' });
+  assert.deepEqual(codesFromFile('w_ssg.g3d'), { lex: 'SSG', alt: null, rcs: null });
+  assert.deepEqual(codesFromFile('TILL_A.g3d.json'), { lex: 'TILL', alt: null, rcs: null });
+  assert.deepEqual(codesFromFile('peat3.g3d'), { lex: 'PEAT3', alt: 'PEAT', rcs: null });
+  assert.deepEqual(codesFromFile('RBD1-V.g3d'), { lex: 'RBD1', alt: 'RBD', rcs: 'V' });
+  assert.deepEqual(codesFromFile('base model.g3d'), { lex: null, alt: null, rcs: null });
+  const links = lexiconLinksFor({ sourceId: 'bgs', file: 'ALV-XSZC.g3d' });
+  assert.equal(links[0].href, 'https://data.bgs.ac.uk/id/Lexicon/NamedRockUnit/ALV.html');
+  assert.equal(links[0].pid, 'http://data.bgs.ac.uk/id/Lexicon/NamedRockUnit/ALV');
+  assert.equal(links[1].href, 'https://data.bgs.ac.uk/id/EarthMaterialClass/RockClassAll/XSZC.html');
+  assert.deepEqual(lexiconLinksFor({ sourceId: 'other', file: 'ALV.g3d' }), []);
+  assert.equal(pidPage('http://data.bgs.ac.uk/id/Geochronology/Division/X'), 'https://data.bgs.ac.uk/id/Geochronology/Division/X.html');
+  assert.equal(pidPage('https://example.org/x'), 'https://example.org/x');
+  assert.equal(pidPage('javascript:alert(1)'), null);
+  assert.equal(searchTermFor('Made Ground (in Hull area)'), 'made ground');
+  assert.equal(namesAgree('Shirdley Hill Sand', 'Shirdley Hill Sand Formation'), true);
+  assert.equal(namesAgree('Mid sand', 'Some Other Sand Member'), false, 'generic words do not count');
+  assert.equal(namesAgree('Unit 4', 'Anything'), true, 'nothing distinctive to compare');
+  assert.equal(namesAgree('ALV deposits', 'River Terrace', 'ALV'), true, 'label names the code');
+  assert.equal(searchTermFor('Tidal Flat Deposits - Clay'), 'tidal flat deposits');
+  assert.equal(searchTermFor('Peat "x"'), 'peat x');
+});
+
+test('vocab client parses JSON-LD, resolves linked labels and treats empty answers as not found', async () => {
+  const { createVocabClient } = await import('../src/data/vocab.js');
+  const S = 'http://www.w3.org/2004/02/skos/core#';
+  const L = 'http://data.bgs.ac.uk/ref/Lexicon/';
+  // Synthetic vocabulary (not BGS content).
+  const docs = {
+    'http://data.bgs.ac.uk/id/Lexicon/NamedRockUnit/TST': [{
+      '@id': 'http://data.bgs.ac.uk/id/Lexicon/NamedRockUnit/TST',
+      [S + 'prefLabel']: [{ '@language': 'en', '@value': 'Test Formation' }],
+      [S + 'notation']: [{ '@language': 'en', '@value': 'TST' }],
+      [S + 'definition']: [{ '@language': 'en', '@value': 'A unit used in tests.' }],
+      [S + 'broader']: [{ '@id': 'http://data.bgs.ac.uk/id/Lexicon/NamedRockUnit/PAR' }],
+      [L + 'hasRockUnitRank']: [{ '@id': 'http://data.bgs.ac.uk/id/Lexicon/RockUnitRank/F' }],
+    }],
+    'http://data.bgs.ac.uk/id/Lexicon/NamedRockUnit/PAR': [{ '@id': 'http://data.bgs.ac.uk/id/Lexicon/NamedRockUnit/PAR', [S + 'prefLabel']: [{ '@value': 'Parent Group' }] }],
+    'http://data.bgs.ac.uk/id/Lexicon/RockUnitRank/F': [{ '@id': 'http://data.bgs.ac.uk/id/Lexicon/RockUnitRank/F', [S + 'prefLabel']: [{ '@language': 'en', '@value': 'Formation' }] }],
+  };
+  const calls = [];
+  const fakeFetch = async (url) => {
+    calls.push(url);
+    if (url.startsWith('https://data.bgs.ac.uk/sparql')) {
+      assert.match(decodeURIComponent(url), /CONTAINS\(LCASE\(STR\(\?l\)\), "test"\)/);
+      return { ok: true, json: async () => ({ results: { bindings: [{ c: { value: 'http://data.bgs.ac.uk/id/Lexicon/NamedRockUnit/TST' }, label: { value: 'Test Formation' }, deprecated: { value: '0' } }] } }) };
+    }
+    const uri = decodeURIComponent(url.split('uri=')[1]);
+    return { ok: true, json: async () => docs[uri] ?? [] };
+  };
+  const v = createVocabClient(fakeFetch);
+  const r = await v.lexicon('TST');
+  assert.equal(r.found, true);
+  assert.equal(r.label, 'Test Formation');
+  assert.equal(r.definition, 'A unit used in tests.');
+  assert.equal(r.rank.label, 'Formation');
+  assert.equal(r.parent.label, 'Parent Group');
+  assert.equal(r.age, null);
+  assert.equal(r.href, 'https://data.bgs.ac.uk/id/Lexicon/NamedRockUnit/TST.html');
+  const n = calls.length;
+  await v.lexicon('TST');
+  assert.equal(calls.length, n, 'second lookup is served from cache');
+  assert.equal((await v.lexicon('TST2', 'TST')).viaAlt, true);
+  assert.deepEqual(await v.lexicon('NOPE'), { found: false, code: 'NOPE', tried: ['NOPE'], pid: 'http://data.bgs.ac.uk/id/Lexicon/NamedRockUnit/NOPE', href: 'https://data.bgs.ac.uk/id/Lexicon/NamedRockUnit/NOPE.html' });
+  const sug = await v.suggest('Test (lower)');
+  assert.equal(sug.term, 'test');
+  assert.equal(sug.items[0].code, 'TST');
+});
+
+test('vocab suggestions fall back to the longest distinctive word when only deprecated or no entries match', async () => {
+  const { createVocabClient } = await import('../src/data/vocab.js');
+  const asked = [];
+  const v = createVocabClient(async (url) => {
+    const term = /CONTAINS\(LCASE\(STR\(\?l\)\), "([^"]*)"\)/.exec(decodeURIComponent(url))[1];
+    asked.push(term);
+    const row = (code, label, dep) => ({ c: { value: `http://data.bgs.ac.uk/id/Lexicon/NamedRockUnit/${code}` }, label: { value: label }, deprecated: { value: dep } });
+    const rows = term === 'testite' ? [row('TT', 'Testite Beds', '0')] : term === 'testite group' ? [row('OLD', 'Old Testite Group', '1')] : [];
+    return { ok: true, json: async () => ({ results: { bindings: rows } }) };
+  });
+  const r = await v.suggest('Testite Group');
+  assert.deepEqual(asked, ['testite group', 'testite']);
+  assert.equal(r.term, 'testite');
+  assert.equal(r.items[0].href, 'https://data.bgs.ac.uk/id/Lexicon/NamedRockUnit/TT.html');
+  assert.equal(r.items[0].code, 'TT', 'code comes from the PID');
+  assert.equal(r.items[0].deprecated, false);
+  const none = await createVocabClient(async () => ({ ok: true, json: async () => ({ results: { bindings: [] } }) })).suggest('Mid sand');
+  assert.deepEqual(none, { term: 'mid sand', items: [] }, 'short and generic words are not searched alone');
+});

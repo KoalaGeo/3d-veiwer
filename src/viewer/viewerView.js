@@ -6,7 +6,7 @@ import { pickRay } from './picking.js';
 import { computeBorehole, computeSection, boreholeCsv, sectionCsv } from './analysis.js';
 import { el, renderSectionSvg, renderBoreholeSvg, download, svgToString, fmtDist } from './panels.js';
 import { fetchUrl, explainAccessError, DataAccessError } from '../data/catalogue.js';
-import { lexiconLinksFor } from '../data/vocab.js';
+import { vocabCard } from './vocabCard.js';
 
 const fmtE = (v) => Math.round(v).toLocaleString('en-GB');
 const fmtZ = (v) => `${v.toFixed(2)} m`;
@@ -165,6 +165,7 @@ export function mountViewer(host, model) {
       el('div', { class: 'layer-tools' },
         opacity,
         el('button', { class: 'link', title: 'Show only this layer', onclick: () => solo(l), text: 'solo' }),
+        el('button', { class: 'link', title: 'About this unit (BGS Lexicon)', onclick: (e) => showLayerInfo(l, e), text: 'info' }),
       ),
       l.status === 'error' ? el('div', { class: 'layer-error', text: l.error }) : null,
     );
@@ -307,8 +308,7 @@ export function mountViewer(host, model) {
 
   function showPopup(hit, e) {
     const s = hit.layer.grid.sample(hit.x, hit.y);
-    const links = lexiconLinksFor(hit.layer);
-    setChildren(popup, 
+    setChildren(popup,
       el('button', { class: 'close', 'aria-label': 'Close', onclick: hidePopup, text: '×' }),
       el('div', { class: 'popup-title' }, el('span', { class: 'swatch', style: `background:${hit.layer.color}` }), el('b', { text: hit.layer.label })),
       hit.layer.group ? el('div', { class: 'muted', text: hit.layer.group }) : null,
@@ -318,16 +318,52 @@ export function mountViewer(host, model) {
         s ? row('Base', `${s.base.toFixed(2)} m OD`) : null,
         s ? row('Thickness', fmtZ(s.top - s.base)) : null,
       ),
-      links.length ? el('div', { class: 'vocab' }, links.map((lk) => el('a', { href: lk.href, target: '_blank', rel: 'noopener', title: lk.title, text: lk.label })), el('span', { class: 'muted', text: '(codes inferred from file name)' })) : null,
+      vocabCard(hit.layer, { onChange: placePopup }),
       el('div', { class: 'popup-actions' },
         el('button', { onclick: () => { drill(hit.x, hit.y); hidePopup(); }, text: 'Drill borehole here' }),
         el('button', { onclick: () => { setVisible(hit.layer, false); hidePopup(); }, text: 'Hide layer' }),
       ),
     );
     const r = stage.getBoundingClientRect();
-    popup.style.left = `${Math.min(e.clientX - r.left + 12, r.width - 280)}px`;
-    popup.style.top = `${Math.min(e.clientY - r.top + 12, r.height - 220)}px`;
+    openPopup(e.clientX - r.left + 12, e.clientY - r.top + 12);
+  }
+
+  /** Layer details from the layer tree: file, status and the live Lexicon card. */
+  function showLayerInfo(l) {
+    const ext = l.grid?.extent?.();
+    setChildren(popup,
+      el('button', { class: 'close', 'aria-label': 'Close', onclick: hidePopup, text: '×' }),
+      el('div', { class: 'popup-title' }, el('span', { class: 'swatch', style: `background:${l.color}` }), el('b', { text: l.label })),
+      l.group ? el('div', { class: 'muted', text: l.group }) : null,
+      el('table', { class: 'kv' },
+        l.file ? row('File', l.file) : null,
+        ext ? row('Top', `${l.grid.zMax.toFixed(1)} m OD max`) : null,
+        ext ? row('Base', `${l.grid.zMin.toFixed(1)} m OD min`) : null,
+        l.voxel?.size ? row('Cell size', `${l.voxel.size[0]} × ${l.voxel.size[1]} m`) : null,
+        l.status === 'error' ? row('Status', `Could not load: ${l.error}`) : null,
+      ),
+      vocabCard(l, { onChange: placePopup }),
+      el('div', { class: 'popup-actions' },
+        l.status !== 'error' ? el('button', { onclick: () => { solo(l); hidePopup(); }, text: 'Show only this layer' }) : null,
+      ),
+    );
+    openPopup(12, 12);
+  }
+
+  let popupAt = [0, 0];
+  function openPopup(x, y) {
+    popupAt = [x, y];
     popup.hidden = false;
+    placePopup();
+  }
+  /** Keep the popup inside the stage, also after its content grows (live vocabulary answers). */
+  function placePopup() {
+    if (popup.hidden) return;
+    const r = stage.getBoundingClientRect();
+    const w = popup.offsetWidth;
+    const h = popup.offsetHeight;
+    popup.style.left = `${Math.max(8, Math.min(popupAt[0], r.width - w - 8))}px`;
+    popup.style.top = `${Math.max(8, Math.min(popupAt[1], r.height - h - 8))}px`;
   }
   function hidePopup() { popup.hidden = true; }
 
