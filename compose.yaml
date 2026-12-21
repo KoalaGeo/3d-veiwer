@@ -12,6 +12,8 @@ services:
       args:
         MIRROR_DATA: ${MIRROR_DATA:-false}
     image: geo3d-model-viewer:latest
+    # Built here, never pulled: stops Compose asking Docker Hub for an image that is not there.
+    pull_policy: build
     ports:
       - "${GEO3D_PORT:-8080}:8080"
     environment:

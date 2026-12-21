@@ -1,12 +1,22 @@
 ---
 title: Changelog
 status: current
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Changelog
 
 > Version history and completed features.
+
+## 2026-12-21
+
+### Deployment — Windows Fix
+- Fixed the container stopping at start-up (exit code 127) when the repository was checked out
+  with Windows (CRLF) line endings: the image build now strips them, and `.gitattributes` forces LF
+- Settings with a trailing carriage return are cleaned before they are checked
+- Compose no longer tries to pull `geo3d-model-viewer` from Docker Hub (`pull_policy: build`)
+
+---
 
 ## 2026-12-20
 

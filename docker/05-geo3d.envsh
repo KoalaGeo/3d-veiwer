@@ -9,6 +9,15 @@ geo3d_fail() {
   exit 1
 }
 
+# Values from a Windows env file can end in a carriage return; drop it.
+for geo3d_var in GEO3D_LIVE_PROXY GEO3D_CACHE GEO3D_CACHE_TTL GEO3D_CACHE_MAX_SIZE GEO3D_OSGEODEV_UPSTREAM; do
+  eval "geo3d_val=\${$geo3d_var:-}"
+  if [ -n "$geo3d_val" ]; then
+    export "$geo3d_var=$(printf '%s' "$geo3d_val" | tr -d '\r')"
+  fi
+done
+unset geo3d_var geo3d_val
+
 export GEO3D_LIVE_PROXY="${GEO3D_LIVE_PROXY:-on}"
 export GEO3D_CACHE="${GEO3D_CACHE:-on}"
 export GEO3D_CACHE_TTL="${GEO3D_CACHE_TTL:-1h}"
