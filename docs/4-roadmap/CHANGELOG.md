@@ -1,12 +1,36 @@
 ---
 title: Changelog
 status: current
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Changelog
 
 > Version history and completed features.
+
+## 2026-12-22
+
+### Data Access
+- osgeodev.bgs.ac.uk now sends `Access-Control-Allow-Origin: *`, so the GitHub Pages build reads the
+  models directly. Checked with all 8 models (178 layers) loaded from another origin with no proxy
+- The "blocked" message no longer says that osgeodev only allows the PGI site
+
+### Data
+- `144_Somerset/assets/alv.g3d` re-uploaded to osgeodev; it had been stored as zeros by the
+  2026-12-18 upload. All 178 unit files now load.
+- Documented how to check an upload against MinIO's ETag
+
+---
+
+## 2026-12-21
+
+### Deployment — Windows Fix
+- Fixed the container stopping at start-up (exit code 127) when the repository was checked out
+  with Windows (CRLF) line endings: the image build now strips them, and `.gitattributes` forces LF
+- Settings with a trailing carriage return are cleaned before they are checked
+- Compose no longer tries to pull `geo3d-model-viewer` from Docker Hub (`pull_policy: build`)
+
+---
 
 ## 2026-12-20
 

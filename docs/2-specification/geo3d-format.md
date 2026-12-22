@@ -1,7 +1,7 @@
 ---
 title: Geo3D Data Format
 status: stable
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Geo3D Data Format
@@ -148,6 +148,23 @@ Ordinary URLs resolve the normal way.
 
 ## Known Data Issues
 
-| File | Issue | Viewer behaviour |
-|------|-------|------------------|
-| `144_Somerset/assets/alv.g3d` | 1.7 MB of NUL bytes | Unit marked unavailable; the rest of the model loads |
+None at present. If a unit file is empty, all NUL bytes or not valid JSON, the viewer marks that
+unit as unavailable and loads the rest of the model.
+
+### Resolved
+
+| File | Issue | Resolution |
+|------|-------|------------|
+| `144_Somerset/assets/alv.g3d` | Stored as 1,701,547 NUL bytes: the upload on 2026-12-18 sent zeros (MinIO's ETag was the MD5 of an all-zero file) | Re-uploaded 2026-12-22; ETag now matches the source file |
+
+### Checking an Upload
+
+MinIO records the MD5 of the bytes it receives as the object's ETag (for single-part uploads, which
+covers every file in this bucket). Compare it with the local file:
+
+```bash
+md5sum alv.g3d                                    # or, in PowerShell: Get-FileHash alv.g3d -Algorithm MD5
+curl -s "https://osgeodev.bgs.ac.uk/api/v1/buckets/3ddata/objects?prefix=144_Somerset/assets/alv.g3d"
+```
+
+A file that is all zeros on the server has the MD5 of that many zero bytes as its ETag.

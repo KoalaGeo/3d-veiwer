@@ -1,29 +1,33 @@
 ---
 title: Data Access
 status: current
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Data Access
 
-> Why browsers can be blocked from the BGS model store, and the ways around it.
+> How the browser reads the BGS model store, and what to do if a publisher blocks it.
 
-## The Problem
+## Current State
 
-`osgeodev.bgs.ac.uk` answers every request with:
+Since 2026-12-22 `osgeodev.bgs.ac.uk` answers every request with:
 
 ```
-Access-Control-Allow-Origin: https://geo3d.pgi.gov.pl
+Access-Control-Allow-Origin: *
 ```
 
-Browsers therefore let only the PGI site read the data. Any other site, including this viewer on
-GitHub Pages, gets a CORS error. The data itself is public; only the header blocks it.
+Browsers therefore let any site read the data, including this viewer on GitHub Pages. Before that
+date the header was `https://geo3d.pgi.gov.pl`, so only the PGI site could read it.
+
+Checked on 2026-12-22: the production build, served from another origin with no proxy, loaded all
+8 models (178 layers, 187 requests) directly from osgeodev with no CORS errors.
 
 ---
 
-## The Fix (on the BGS Server)
+## If a Publisher Blocks the Viewer
 
-Send either of these on GET responses:
+Another publisher, or a later change on osgeodev, may not allow this site. The publisher's server
+then needs one of these on GET responses:
 
 | Option | Header | Notes |
 |--------|--------|-------|
@@ -34,7 +38,7 @@ Nothing in the viewer needs to change after that.
 
 ---
 
-## Workarounds That Work Today
+## Proxies and Mirror (Optional)
 
 | Workaround | Where | How it works |
 |------------|-------|--------------|

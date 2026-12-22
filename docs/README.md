@@ -29,9 +29,9 @@
 [░░░░░░░░░░] Phase 5: More Publishers      📋 Planned
 ```
 
-**Blocking issue:** osgeodev.bgs.ac.uk only allows the PGI site in its CORS header. The GitHub Pages
-build cannot read the models until BGS changes that header. The Docker image and `npm run dev` work
-today because they proxy the data. See [Data Access](5-technical/data-access.md).
+**Data access:** since 2026-12-22 osgeodev.bgs.ac.uk allows any origin in its CORS header, so the
+GitHub Pages build reads the models directly. What is left for Phase 4 is switching Pages on. See
+[Data Access](5-technical/data-access.md).
 
 ---
 

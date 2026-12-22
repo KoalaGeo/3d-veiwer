@@ -41,7 +41,11 @@ COPY docker/geo3d.conf.template /etc/nginx/templates/geo3d.conf.template
 COPY docker/05-geo3d.envsh /docker-entrypoint.d/05-geo3d.envsh
 COPY --from=build /app/dist /usr/share/nginx/html
 
-RUN rm -f /etc/nginx/conf.d/default.conf \
+# Strip Windows line endings (CRLF) in case the repository was checked out on Windows:
+# the start-up script fails on them.
+RUN sed -i 's/\r$//' /docker-entrypoint.d/05-geo3d.envsh /etc/nginx/templates/geo3d.conf.template \
+      /etc/nginx/nginx.conf /etc/nginx/snippets/headers.conf \
+ && rm -f /etc/nginx/conf.d/default.conf \
  && chmod 755 /docker-entrypoint.d/05-geo3d.envsh \
  && mkdir -p /var/cache/nginx/geo3d \
  && chown -R nginx:nginx /var/cache/nginx

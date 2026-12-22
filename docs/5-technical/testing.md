@@ -1,7 +1,7 @@
 ---
 title: Testing
 status: current
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Testing
@@ -46,7 +46,7 @@ They are run by hand and are not in the repository.
 | Knowsley (model 67) | 14 units ready |
 | Borehole at E 341,581 N 398,495 | 3 units, Sherwood Sandstone base at −10.13 m OD |
 | Section | Units drawn, hover readout, cut works |
-| Somerset (model 144) | One unit reported as unavailable, the rest load |
+| Unreadable unit file (e.g. all NUL bytes) | That unit reported as unavailable, the rest load |
 | Vocabulary card | Found, missing, rock-type, digit-suffix and mismatch cases |
 | Container | No CSP errors; osgeodev requests go through `/__live/` |
 

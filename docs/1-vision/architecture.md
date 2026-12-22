@@ -1,7 +1,7 @@
 ---
 title: Architecture
 status: current
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Architecture
@@ -121,7 +121,7 @@ national-grid coordinates never reach the GPU.
 
 | Path | When | How |
 |------|------|-----|
-| Direct | GitHub Pages, once the publisher allows CORS | `fetch()` to the publisher |
+| Direct | GitHub Pages and other static hosts (osgeodev allows any origin) | `fetch()` to the publisher |
 | Dev proxy | `npm run dev` | Vite proxies `/__live/<host>/…` |
 | Docker proxy | `docker compose up` | nginx proxies `/__live/osgeodev.bgs.ac.uk/…`, with a cache |
 | Mirror | `MIRROR_DATA=true` at build time | Files copied into the site, used only if live fails |

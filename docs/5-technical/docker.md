@@ -1,7 +1,7 @@
 ---
 title: Docker
 status: current
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Docker
@@ -11,8 +11,8 @@ updated: 2026-12-20
 ## Overview
 
 The image serves the built site and proxies osgeodev on the same origin. Browsers then read the
-models from the viewer's own address, so osgeodev's CORS policy does not matter. This is the way to
-run the viewer for users today.
+models from the viewer's own address, so the viewer works whatever a publisher's CORS policy, and
+the cache saves repeat downloads.
 
 ```
 ┌──────────────┐      ┌─────────────────────────────────────────┐      ┌──────────────────────┐
@@ -38,8 +38,8 @@ the tests and builds the site.
 
 | Command | What it does |
 |---------|--------------|
-| `docker compose up -d` | Build (if needed) and start |
-| `docker compose up -d --build` | Rebuild after changing the code |
+| `docker compose up -d` | Build and start; rebuilds from cache each time, so pulled changes apply |
+| `docker compose ps -a` | Status, including containers that have stopped |
 | `docker compose logs -f viewer` | Follow the access log (shows cache hits) |
 | `docker compose down` | Stop (the cache volume stays) |
 | `docker compose down -v` | Stop and delete the cache volume |
@@ -62,7 +62,7 @@ Copy `.env.example` to `.env` and change what you need. The defaults work withou
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `GEO3D_PORT` | `8080` | Host port |
-| `GEO3D_LIVE_PROXY` | `on` | `off` makes the browser fetch osgeodev directly (only works once osgeodev allows CORS) |
+| `GEO3D_LIVE_PROXY` | `on` | `off` makes the browser fetch osgeodev directly (works since osgeodev allowed any origin on 2026-12-22) |
 | `GEO3D_CACHE` | `on` | Keep proxied files in the `geo3d-cache` volume |
 | `GEO3D_CACHE_TTL` | `1h` | How long a cached file is used before it is fetched again |
 | `GEO3D_CACHE_MAX_SIZE` | `2g` | Largest the cache may grow; the whole BGS set is about 135 MB |
@@ -126,10 +126,25 @@ allows any `https:` host so other publishers and data.bgs.ac.uk keep working.
 | `compose.yaml` | `viewer` service and the `dev` profile |
 | `.env.example` | All settings with their defaults |
 | `.dockerignore` | Keeps `node_modules`, `dist`, docs and git data out of the build |
+| `.gitattributes` | Checks text files out with LF line endings, also on Windows |
 | `docker/nginx.conf` | Main nginx config for a non-root user |
 | `docker/geo3d.conf.template` | Site, headers, proxy and cache; rendered at start-up |
 | `docker/headers.conf` | Security headers, included in every location |
 | `docker/05-geo3d.envsh` | Checks settings and derives template values at start-up |
+
+---
+
+## Windows and WSL
+
+The image works from a checkout on Windows (for example under `/mnt/c` in WSL):
+
+- `.gitattributes` makes Git check out LF line endings
+- The image build also strips any Windows (CRLF) line endings from the start-up script and nginx
+  files, so older checkouts work too
+- Compose ignores CRLF in `.env`, and the start-up script drops a trailing carriage return from each setting
+- `pull_policy: build` stops Compose from asking Docker Hub for `geo3d-model-viewer`, which is only built locally
+
+Open http://localhost:8080 in a Windows browser; Docker Desktop and WSL forward the port.
 
 ---
 
@@ -151,7 +166,9 @@ location /geo3d/ {
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| Container exits at once | A setting has the wrong form | `docker compose logs viewer` shows which |
+| Browser cannot connect, but `up` said "Started" | The container started, then stopped | `docker compose ps -a`, then `docker compose logs viewer` |
+| Log shows `05-geo3d.envsh: line 4: : not found`, exit code 127 | Windows (CRLF) line endings in an image built before this was fixed | Pull the latest code and run `docker compose up -d` again |
+| Container exits at once with `geo3d: …` | A setting has the wrong form | The message names the setting |
 | Models fail with 502 | The container cannot reach osgeodev | Check outbound HTTPS and DNS from the host |
-| Models fail with 404 from `/__live/` | `GEO3D_LIVE_PROXY=off` | Turn it on, or wait for osgeodev to allow CORS |
+| Models fail with 404 from `/__live/` | `GEO3D_LIVE_PROXY=off` | Turn it on |
 | Old data after BGS updates a model | Cached copy still fresh | Wait for `GEO3D_CACHE_TTL`, or `docker compose down -v` |

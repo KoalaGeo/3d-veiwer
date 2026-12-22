@@ -1,7 +1,7 @@
 ---
 title: Setup Guide
 status: current
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Setup Guide
@@ -43,7 +43,7 @@ npm run dev
 ```
 
 Open http://localhost:5173. The dev server proxies osgeodev at `/__live/osgeodev.bgs.ac.uk/`, so
-the models load even though osgeodev's CORS header does not allow localhost.
+requests stay on the same origin. That also works for publishers whose CORS header does not allow localhost.
 
 > **Tip:** If you are behind an outbound proxy, set `HTTPS_PROXY`; the dev server proxy uses it.
 

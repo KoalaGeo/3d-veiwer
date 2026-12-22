@@ -1,7 +1,7 @@
 ---
 title: Milestones
 status: current
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Milestones
@@ -56,7 +56,7 @@ Running the viewer for real users.
 - [x] Docker image with same-origin proxy, cache and security headers
 - [x] Docker Compose with a dev profile
 - [ ] GitHub Pages switched on and `main` updated
-- [ ] osgeodev sends `Access-Control-Allow-Origin: *` (needed by GitHub Pages)
+- [x] osgeodev sends `Access-Control-Allow-Origin: *` (2026-12-22)
 - [ ] Image published to a registry
 
 ## Phase 5: More Publishers 📋

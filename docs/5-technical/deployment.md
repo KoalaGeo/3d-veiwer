@@ -1,7 +1,7 @@
 ---
 title: Deployment
 status: current
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Deployment
@@ -13,8 +13,8 @@ updated: 2026-12-20
 | Option | Works today | Needs | Guide |
 |--------|-------------|-------|-------|
 | **Docker** | ✅ Yes | A host with Docker and outbound HTTPS | [Docker](docker.md) |
-| **GitHub Pages** | ⚠️ Not until osgeodev allows CORS | Pages switched on; BGS header change | Below |
-| **Any static host** | ⚠️ Same as GitHub Pages | Upload `dist/` | Below |
+| **GitHub Pages** | ✅ Yes (osgeodev allows any origin since 2026-12-22) | Pages switched on | Below |
+| **Any static host** | ✅ Yes | Upload `dist/` | Below |
 | **Static host + reverse proxy** | ✅ Yes | A proxy rule like the Docker one, plus `config.json` | Below |
 
 ---
@@ -38,8 +38,9 @@ Merge to `main`, or run **Deploy to GitHub Pages** from the Actions tab. The sit
 
 ### Step 3: Check Data Access
 
-Open the site. If the catalogue shows "Your browser was not allowed to read data from
-osgeodev.bgs.ac.uk", the CORS header has not changed yet. See [Data Access](data-access.md).
+Open the site. The catalogue should say "read live from osgeodev.bgs.ac.uk". If it shows "Your
+browser was not allowed to read data from osgeodev.bgs.ac.uk", the server's CORS header no longer
+allows this site, or the network refused the request. See [Data Access](data-access.md).
 
 ### Optional Mirror
 

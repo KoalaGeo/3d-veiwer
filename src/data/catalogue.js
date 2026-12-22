@@ -184,11 +184,11 @@ export function explainAccessError(err) {
     return {
       title: `Your browser was not allowed to read data from ${host}`,
       body:
-        `${host} publishes these models, but its CORS setting only lets the PGI Geo3D site ` +
-        `(https://geo3d.pgi.gov.pl) read them from a browser. Pages on other sites, including this one ` +
-        `at ${location.origin}, are blocked. The fix is on the data server: send ` +
+        `${host} publishes these models, but the browser would not let this page (${location.origin}) ` +
+        `read them. Usually the server's CORS header does not allow this site; a network or proxy ` +
+        `failure looks the same. The fix for CORS is on the data server: send ` +
         `"Access-Control-Allow-Origin: *" (or this site's origin) on GET responses. ` +
-        `Until then, run the viewer with Docker ("docker compose up") or locally with "npm run dev"; ` +
+        `Meanwhile, run the viewer with Docker ("docker compose up") or locally with "npm run dev"; ` +
         `both proxy the data.`,
     };
   }

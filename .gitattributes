@@ -1,0 +1,8 @@
+# Check out text files with LF line endings on every OS. The container's start-up script and nginx
+# templates are copied into a Linux image, where CRLF breaks them (see docs/5-technical/docker.md).
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
