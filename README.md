@@ -160,10 +160,12 @@ Its server must send a CORS header that allows this site.
 | `public/config.json` | Runtime settings (whether to use a same-origin proxy) |
 | `docs/` | Documentation |
 
-## Known data issue
+## Checking uploaded data
 
-`144_Somerset/assets/alv.g3d` (Somerset Levels, Alluvium) on osgeodev is 1.7 MB of NUL bytes.
-The viewer marks that unit as unavailable and loads the rest.
+If a unit file is empty, all NUL bytes or not valid JSON, the viewer marks that unit as unavailable
+and loads the rest. To check an upload, compare the object's ETag in MinIO with the local file's
+MD5: for a normal (single-part) upload they are the same. See
+[Known Data Issues](docs/2-specification/geo3d-format.md#known-data-issues).
 
 ## Credits
 

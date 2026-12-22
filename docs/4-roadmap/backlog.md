@@ -1,7 +1,7 @@
 ---
 title: Backlog
 status: current
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Backlog
@@ -14,7 +14,7 @@ updated: 2026-12-20
 
 - **CORS on osgeodev**: ask BGS to send `Access-Control-Allow-Origin: *` on GET responses, so the
   GitHub Pages build can read the models
-- **Corrupt file**: report `144_Somerset/assets/alv.g3d` (all NUL bytes) to BGS
+- **Upload check**: a script that flags any all-zero file in the bucket from its ETag, to run after each upload
 
 ### Deployment
 

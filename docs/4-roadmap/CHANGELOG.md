@@ -1,12 +1,21 @@
 ---
 title: Changelog
 status: current
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Changelog
 
 > Version history and completed features.
+
+## 2026-12-22
+
+### Data
+- `144_Somerset/assets/alv.g3d` re-uploaded to osgeodev; it had been stored as zeros by the
+  2026-12-18 upload. All 178 unit files now load.
+- Documented how to check an upload against MinIO's ETag
+
+---
 
 ## 2026-12-21
 
