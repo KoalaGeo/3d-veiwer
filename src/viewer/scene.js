@@ -1,6 +1,7 @@
 // three.js scene for one model: layers, clipping (slice box + section cut), markers, rendering.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { cellIndices } from './layerBuild.js';
 
 const BACKGROUND = 0xe9edf1;
 
@@ -45,7 +46,8 @@ export class ModelScene {
     this.sliceBox = null; // model-space box or null
     this.sectionCut = null; // {a:[x,y], b:[x,y], flip:boolean} or null
 
-    this.layers = new Map(); // id -> {front, cap, color, opacity, visible}
+    this.layers = new Map(); // id -> {grid, color, opacity, visible, cells, smooth}
+    this.surface = 'cells'; // or 'smooth'
 
     this.controls = new OrbitControls(this.camera, renderer.domElement);
     this.controls.enableDamping = true;
@@ -74,8 +76,97 @@ export class ModelScene {
   }
 
   // ---- layers --------------------------------------------------------------
+  // A layer has up to two representations: 'cells' draws every grid cell as a column (one
+  // instanced box per cell, as the data and the Geo3D viewer have it) and 'smooth' is a closed
+  // mesh through the cell centres, built on demand. Only the one for this.surface is shown;
+  // the cells stand in while a smooth mesh is still being built.
 
-  addLayer(id, { positions, normals, index }, color, visible) {
+  /**
+   * @param {import('./grid.js').SparseGrid} grid
+   * @param {{positions, normals, index}|null} [mesh] smooth mesh, if it was built with the load
+   */
+  addLayer(id, grid, color, visible, mesh = null) {
+    const entry = { id, grid, color, opacity: 1, visible, cells: null, smooth: null };
+    this.layers.set(id, entry);
+    if (mesh && this.surface === 'smooth') entry.smooth = this.makeSmooth(entry, mesh);
+    else entry.cells = this.makeCells(entry);
+    this.applyLayerState(entry);
+    this.requestRender();
+  }
+
+  /** Smooth mesh for a layer, from the worker. Ignored once the smooth view is no longer shown. */
+  setSmoothMesh(id, mesh) {
+    const e = this.layers.get(id);
+    if (!e || this.surface !== 'smooth' || e.smooth) return;
+    e.smooth = this.makeSmooth(e, mesh);
+    this.applyLayerState(e);
+    this.requestRender();
+  }
+
+  /** Does this layer still need a smooth mesh for the current view? */
+  needsSmooth(id) {
+    const e = this.layers.get(id);
+    return !!e && this.surface === 'smooth' && !e.smooth;
+  }
+
+  /**
+   * Switch between 'cells' and 'smooth'. Leaving the smooth view frees its meshes (they are
+   * the larger of the two); the cells are kept. Returns the ids that need a smooth mesh.
+   */
+  setSurface(mode) {
+    this.surface = mode;
+    const missing = [];
+    for (const e of this.layers.values()) {
+      if (mode === 'cells') {
+        if (!e.cells) e.cells = this.makeCells(e);
+        if (e.smooth) { this.disposeRep(e.smooth); e.smooth = null; }
+      } else if (!e.smooth) {
+        if (!e.cells) e.cells = this.makeCells(e);
+        missing.push(e.id);
+      }
+      this.applyLayerState(e);
+    }
+    this.requestRender();
+    return missing;
+  }
+
+  /** One instanced column per cell: 12 bytes per cell on the GPU (i, j as Uint16 + top + base). */
+  makeCells(e) {
+    const g = e.grid;
+    const geometry = new THREE.InstancedBufferGeometry();
+    geometry.setIndex(new THREE.BufferAttribute(BOX_INDEX.slice(), 1));
+    geometry.setAttribute('position', new THREE.BufferAttribute(BOX_POS.slice(), 3));
+    const ij = new THREE.InstancedBufferAttribute(cellIndices(g), 2);
+    ij.onUpload(function () { this.array = null; }); // only the GPU needs it; tools read the grid
+    geometry.setAttribute('aCell', ij);
+    geometry.setAttribute('aTop', new THREE.InstancedBufferAttribute(g.top, 1)); // shared with the grid
+    geometry.setAttribute('aBase', new THREE.InstancedBufferAttribute(g.base, 1));
+    geometry.instanceCount = g.count;
+    const ext = g.extent();
+    geometry.boundingBox = new THREE.Box3(this.toLocal(ext.xmin, ext.ymax, g.zMin), this.toLocal(ext.xmax, ext.ymin, g.zMax));
+    geometry.boundingSphere = geometry.boundingBox.getBoundingSphere(new THREE.Sphere());
+
+    const uniforms = {
+      // local (x, z) of the centre of cell (iMin, j0); local Z points south
+      uCellOrigin: { value: new THREE.Vector2(g.ox + g.iMin * g.dx - this.centre[0], -(g.oy + g.j0 * g.dy - this.centre[1])) },
+      uCellSize: { value: new THREE.Vector2(g.dx, g.dy) },
+    };
+    // Depth-only pass, drawn just before the front faces when the layer is see-through, so
+    // only its outer surface blends (not the walls between its own cells). Created first:
+    // equal-depth transparent objects are drawn in creation order.
+    const pre = new THREE.Mesh(geometry, columnMaterial(new THREE.MeshBasicMaterial({
+      colorWrite: false, transparent: true, clippingPlanes: this.clipPlanes,
+    }), uniforms));
+    const front = new THREE.Mesh(geometry, columnMaterial(new THREE.MeshLambertMaterial({
+      color: e.color, clippingPlanes: this.clipPlanes, side: THREE.FrontSide, flatShading: true,
+    }), uniforms));
+    const cap = new THREE.Mesh(geometry, columnMaterial(capMaterial(e.color, this.clipPlanes), uniforms));
+    front.userData.layerId = e.id;
+    this.root.add(pre, front, cap);
+    return { pre, front, cap, geometry };
+  }
+
+  makeSmooth(e, { positions, normals, index }) {
     const geometry = new THREE.BufferGeometry();
     const pos = new THREE.BufferAttribute(positions, 3);
     const nor = new THREE.BufferAttribute(normals, 3, true);
@@ -91,24 +182,21 @@ export class ModelScene {
 
     const front = new THREE.Mesh(
       geometry,
-      new THREE.MeshLambertMaterial({ color, clippingPlanes: this.clipPlanes, side: THREE.FrontSide }),
+      new THREE.MeshLambertMaterial({ color: e.color, clippingPlanes: this.clipPlanes, side: THREE.FrontSide }),
     );
-    // Back faces drawn flat in the layer colour: where a clip plane opens a layer, you look
-    // at its inside and see a solid "cut face". Polygon offset wins against coincident tops.
-    const capColor = new THREE.Color(color).multiplyScalar(0.82);
-    const cap = new THREE.Mesh(
-      geometry,
-      new THREE.MeshBasicMaterial({
-        color: capColor, clippingPlanes: this.clipPlanes, side: THREE.BackSide,
-        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
-      }),
-    );
-    front.userData.layerId = id;
+    const cap = new THREE.Mesh(geometry, capMaterial(e.color, this.clipPlanes));
+    front.userData.layerId = e.id;
     this.root.add(front, cap);
-    const entry = { front, cap, opacity: 1, visible };
-    this.layers.set(id, entry);
-    this.applyLayerState(entry);
-    this.requestRender();
+    return { pre: null, front, cap, geometry };
+  }
+
+  disposeRep(rep) {
+    for (const o of [rep.pre, rep.front, rep.cap]) {
+      if (!o) continue;
+      this.root.remove(o);
+      o.material.dispose();
+    }
+    rep.geometry.dispose();
   }
 
   setLayerVisible(id, visible) {
@@ -128,14 +216,26 @@ export class ModelScene {
   }
 
   applyLayerState(e) {
-    const m = e.front.material;
+    const active = this.surface === 'smooth' && e.smooth ? e.smooth : (e.cells ?? e.smooth);
+    for (const rep of [e.cells, e.smooth]) {
+      if (!rep || rep === active) continue;
+      rep.front.visible = false;
+      rep.cap.visible = false;
+      if (rep.pre) rep.pre.visible = false;
+    }
+    if (!active) return;
+    const m = active.front.material;
     const transparent = e.opacity < 0.999;
     if (m.transparent !== transparent) m.needsUpdate = true;
     m.transparent = transparent;
     m.opacity = e.opacity;
     m.depthWrite = !transparent;
-    e.front.visible = e.visible && e.opacity > 0.001;
-    e.cap.visible = e.front.visible && !transparent && this.isClipping();
+    const shown = e.visible && e.opacity > 0.001;
+    active.front.visible = shown;
+    if (active.pre) active.pre.visible = shown && transparent;
+    // Back faces drawn flat in the layer colour: where a clip plane opens a layer, you look at
+    // its inside and see a solid "cut face".
+    active.cap.visible = shown && !transparent && this.isClipping();
   }
 
   // ---- vertical exaggeration & clipping -------------------------------------
@@ -427,6 +527,46 @@ export class ModelScene {
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
+}
+
+// Unit column: x and z in [-0.5, 0.5] cell widths, y from 0 (base) to 1 (top). Vertex v has
+// x = bit 0, y = bit 1, z = bit 2. Triangles wind counter-clockwise seen from outside.
+const BOX_POS = new Float32Array(Array.from({ length: 8 }, (_, v) => [v & 1 ? 0.5 : -0.5, v & 2 ? 1 : 0, v & 4 ? 0.5 : -0.5]).flat());
+const BOX_INDEX = new Uint16Array([
+  6, 7, 3, 6, 3, 2, // top (+Y)
+  4, 0, 1, 4, 1, 5, // base (-Y)
+  5, 1, 3, 5, 3, 7, // east (+X)
+  0, 4, 6, 0, 6, 2, // west (-X)
+  4, 5, 7, 4, 7, 6, // south (+Z)
+  1, 0, 2, 1, 2, 3, // north (-Z)
+]);
+
+/** Turn a material into a column material: each instance is one grid cell (aCell, aTop, aBase). */
+function columnMaterial(material, uniforms) {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute vec2 aCell;
+attribute float aTop;
+attribute float aBase;
+uniform vec2 uCellOrigin;
+uniform vec2 uCellSize;`)
+      .replace('#include <begin_vertex>', `vec3 transformed = vec3(
+  uCellOrigin.x + (aCell.x + position.x) * uCellSize.x,
+  mix(aBase, aTop, position.y),
+  uCellOrigin.y + (position.z - aCell.y) * uCellSize.y);`);
+  };
+  material.customProgramCacheKey = () => 'geo3d-columns';
+  return material;
+}
+
+/** Flat "cut face" colour for the inside of a clipped layer. Polygon offset wins against coincident tops. */
+function capMaterial(color, clippingPlanes) {
+  return new THREE.MeshBasicMaterial({
+    color: new THREE.Color(color).multiplyScalar(0.82), clippingPlanes, side: THREE.BackSide,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+  });
 }
 
 function makePin(text, color, span) {

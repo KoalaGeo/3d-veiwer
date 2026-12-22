@@ -8,7 +8,7 @@
  * @property {string} color      CSS colour
  * @property {number} weight     stratigraphic order (lower = younger / higher in the GVS)
  * @property {string} [group]
- * @property {{sample(x:number,y:number):{top:number,base:number}|null, dx:number}} grid
+ * @property {{sample(x:number,y:number):{top:number,base:number}|null, dx:number, ox?:number, oy?:number, dy?:number}} grid  sample() gives the cell values
  */
 
 const MIN_THICKNESS = 1e-3; // metres; thinner intervals are treated as absent
@@ -55,7 +55,7 @@ export function samplePolyline(points, step, maxSamples = 6000) {
     segLen.push(l);
     total += l;
   }
-  if (total <= 0) throw new Error('section line has zero length');
+  if (total <= 0) throw new Error('The section line has no length: choose two different points.');
   const st = Math.max(step, total / maxSamples);
   const d = [], xs = [], ys = [], vertexAt = [0];
   let acc = 0;
@@ -79,16 +79,91 @@ export function samplePolyline(points, step, maxSamples = 6000) {
 }
 
 /**
- * Cross-section along a polyline.
+ * Sample a polyline so that each cell it crosses is one flat step. The line is cut wherever it
+ * crosses a cell edge of any of the grids; each piece gives two samples (where the line enters
+ * and leaves it) that share one probe point in the middle of the piece. Equal distances at a
+ * cell edge therefore make a vertical step in the plot.
+ * @param {Array<[number, number]>} points map coordinates
+ * @param {Array<{ox:number, oy:number, dx:number, dy:number}>} geoms distinct grid geometries
+ * @param {number} [maxPieces]
+ * @returns {null | {d:Float64Array, x:Float64Array, y:Float64Array, px:Float64Array, py:Float64Array, length:number, vertexAt:number[]}}
+ *   null when the line would need more than maxPieces pieces
+ */
+export function sampleCellSteps(points, geoms, maxPieces = 6000) {
+  if (points.length < 2) throw new Error('a section needs at least two points');
+  // Count first, so a very long line over a fine grid falls back to regular sampling.
+  let pieces = 0;
+  for (let k = 1; k < points.length; k++) {
+    for (const g of geoms) {
+      pieces += crossings(points[k - 1][0], points[k][0], g.ox, g.dx).count + crossings(points[k - 1][1], points[k][1], g.oy, g.dy).count;
+    }
+    pieces++;
+  }
+  if (pieces > maxPieces) return null;
+
+  const d = [], xs = [], ys = [], px = [], py = [], vertexAt = [0];
+  let acc = 0;
+  for (let k = 1; k < points.length; k++) {
+    const [x0, y0] = points[k - 1];
+    const [x1, y1] = points[k];
+    const L = Math.hypot(x1 - x0, y1 - y0);
+    if (L > 0) {
+      const ts = [0, 1];
+      for (const g of geoms) {
+        crossings(x0, x1, g.ox, g.dx).each((v) => ts.push((v - x0) / (x1 - x0)));
+        crossings(y0, y1, g.oy, g.dy).each((v) => ts.push((v - y0) / (y1 - y0)));
+      }
+      ts.sort((a, b) => a - b);
+      for (let q = 1; q < ts.length; q++) {
+        const ta = ts[q - 1], tb = ts[q];
+        if (tb - ta < 1e-9) continue;
+        const tm = (ta + tb) / 2;
+        const mx = x0 + tm * (x1 - x0), my = y0 + tm * (y1 - y0);
+        for (const t of [ta, tb]) {
+          d.push(acc + t * L); xs.push(x0 + t * (x1 - x0)); ys.push(y0 + t * (y1 - y0)); px.push(mx); py.push(my);
+        }
+      }
+    }
+    acc += L;
+    vertexAt.push(acc);
+  }
+  if (acc <= 0) throw new Error('The section line has no length: choose two different points.');
+  return { d: Float64Array.from(d), x: Float64Array.from(xs), y: Float64Array.from(ys), px: Float64Array.from(px), py: Float64Array.from(py), length: acc, vertexAt };
+}
+
+/** Cell edges (o + (i + 0.5) * size) strictly between a0 and a1. */
+function crossings(a0, a1, o, size) {
+  const lo = Math.min(a0, a1), hi = Math.max(a0, a1);
+  const i0 = Math.ceil((lo - o) / size - 0.5), i1 = Math.floor((hi - o) / size - 0.5);
+  const edge = (i) => o + (i + 0.5) * size;
+  const first = edge(i0) > lo ? i0 : i0 + 1;
+  const last = edge(i1) < hi ? i1 : i1 - 1;
+  return {
+    count: a0 === a1 ? 0 : Math.max(0, last - first + 1),
+    each(fn) { if (a0 !== a1) for (let i = first; i <= last; i++) fn(edge(i)); },
+  };
+}
+
+/**
+ * Cross-section along a polyline, from the cell values (each cell a flat step).
  * @param {AnalysisLayer[]} layers
  * @param {Array<[number, number]>} points
- * @param {{step?:number, maxSamples?:number}} [opts]
+ * @param {{step?:number, maxSamples?:number}} [opts]  step forces regular sampling every step metres
  */
 export function computeSection(layers, points, opts = {}) {
   const loaded = layers.filter((l) => l.grid);
-  const minCell = Math.min(...loaded.map((l) => l.grid.dx), Infinity);
-  const step = opts.step ?? (Number.isFinite(minCell) ? minCell / 2 : 10);
-  const line = samplePolyline(points, step, opts.maxSamples);
+  const geoms = [];
+  for (const { grid: g } of loaded) {
+    if (![g.ox, g.oy, g.dx, g.dy].every(Number.isFinite)) continue;
+    if (!geoms.some((o) => o.ox === g.ox && o.oy === g.oy && o.dx === g.dx && o.dy === g.dy)) geoms.push({ ox: g.ox, oy: g.oy, dx: g.dx, dy: g.dy });
+  }
+  let line = opts.step == null && geoms.length ? sampleCellSteps(points, geoms, Math.floor((opts.maxSamples ?? 12000) / 2)) : null;
+  if (!line) {
+    const minCell = Math.min(...loaded.map((l) => l.grid.dx), Infinity);
+    const step = opts.step ?? (Number.isFinite(minCell) ? minCell / 2 : 10);
+    const regular = samplePolyline(points, step, opts.maxSamples);
+    line = { ...regular, px: regular.x, py: regular.y };
+  }
   const N = line.d.length;
   let zMin = Infinity, zMax = -Infinity;
   const out = [];
@@ -97,7 +172,7 @@ export function computeSection(layers, points, opts = {}) {
     const base = new Float32Array(N).fill(NaN);
     let any = false;
     for (let k = 0; k < N; k++) {
-      const s = layer.grid.sample(line.x[k], line.y[k]);
+      const s = layer.grid.sample(line.px[k], line.py[k]);
       if (!s || !(s.top - s.base > MIN_THICKNESS)) continue;
       top[k] = s.top;
       base[k] = s.base;

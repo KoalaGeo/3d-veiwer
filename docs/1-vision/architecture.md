@@ -26,7 +26,7 @@ updated: 2026-12-22
                       ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                  Worker pool (2–4 Web Workers)               │
-│  fetch .g3d → parse → sparse grid + closed mesh (top, base,  │
+│  fetch .g3d → parse → sparse grid (+ smooth mesh on request) │
 │  walls) → transferred to the main thread                     │
 └─────────────────────┬───────────────────────────────────────┘
                       ▼
@@ -66,8 +66,8 @@ updated: 2026-12-22
 │       ├── viewerView.js         # Viewer UI
 │       ├── scene.js              # three.js scene, clipping, markers
 │       ├── layerWorker.js        # Worker: fetch + parse + build
-│       ├── layerBuild.js         # Grid → sparse storage + closed mesh
-│       ├── grid.js               # Sparse grid lookup and interpolation
+│       ├── layerBuild.js         # Grid → sparse storage, cell indices, smooth mesh
+│       ├── grid.js               # The cell under a point; smooth interpolation
 │       ├── picking.js            # Ray-marching picks
 │       ├── analysis.js           # Boreholes, sections, CSV
 │       ├── panels.js             # SVG section and log
@@ -89,16 +89,25 @@ updated: 2026-12-22
 Each `.g3d` file becomes a `SparseGrid`: one row of runs per grid row, plus `top` and `base` arrays.
 Memory grows with the cells that exist, not with the bounding box.
 
-### Closed Meshes
+### Cell Columns
 
-Every unit is a closed solid: top surface, base surface and side walls along the boundary edges.
-Each edge is used exactly twice, which the tests check. Normals are stored as 8-bit integers, and
-CPU-side arrays are released once the GPU has them.
+The default view draws each cell as one instance of an 8-corner box. The vertex shader places it from
+three per-cell attributes: the cell's column and row (`aCell`, 16-bit), and its `aTop` and `aBase`,
+which are the grid's own arrays. That is 12 bytes a cell on the GPU: 16 MB for Holderness, against
+106 MB for its smooth meshes. Each box is closed, so the cut-face pass works on it too.
 
-### One Triangulation
+### Smooth Meshes
 
-Interpolation in `grid.js` uses the same triangles (a, b, d) and (a, d, c) that the mesh uses,
-including cells with a missing corner. Boreholes, sections and picks therefore match the 3D view.
+The Smooth view joins cell centres into a closed solid per unit: top surface, base surface and side
+walls along the boundary edges. Each edge is used exactly twice, which the tests check. Normals are
+stored as 8-bit integers, and CPU-side arrays are released once the GPU has them. These meshes are
+built in the workers only when the Smooth view is chosen.
+
+### One Source of Values
+
+Boreholes, sections and the inspect popup read the cell under a point (`SparseGrid.sample`), so they
+match the Cells view exactly. `sampleSmooth` interpolates on the same triangles (a, b, d) and
+(a, d, c) as the smooth mesh, and is used only to pick what the Smooth view shows.
 
 ### Solid Cut Faces
 

@@ -108,8 +108,13 @@ One unit: a flat JSON array of quadruples.
 | 3 | `top`: top elevation (m OD) |
 | 4 | `base`: base elevation (m OD) |
 
-Node `(i, j)` lies at `origin + (i × size_x, j × size_y)`. The origin is the centre of cell (0, 0),
-half a cell inside the bounding box. In the BGS models, `top ≥ base` and no cell appears twice.
+Each record is one cell. Cell `(i, j)` is centred at `origin + (i × size_x, j × size_y)` and is
+`size_x × size_y` wide, with one top and one base throughout. The origin is the centre of cell
+(0, 0), half a cell inside the bounding box. In the BGS models, `top ≥ base` and no cell appears twice.
+
+Draw the cells as flat-topped columns to show the data as it is, as the PGI Geo3D viewer does. A
+surface joined through the cell centres looks smoother, but it ends half a cell inside every edge and
+drops patches narrower than two cells. In Holderness, the 99-cell Levee unit disappears completely.
 
 ---
 

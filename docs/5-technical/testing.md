@@ -21,9 +21,12 @@ The tests use Node's built-in runner (`node --test`) and need no browser.
 | `resolveRef` | Relative assets resolve inside a MinIO `?prefix=` |
 | `pickLang`, `normaliseCrs` | Language maps and `27700` → `EPSG:27700` |
 | `parseG3dText` | NUL-filled files fail with a clear message |
-| Sparse grid | Exact values at nodes, interpolation between them |
-| Missing corner | Sampling follows the mesh triangulation |
-| Mesh closure | Every edge used exactly twice; wall normals point outwards |
+| Cell sampling | One value over the whole cell, out to its outer edge; shared edges go east/north |
+| Smooth sampling | Interpolation between cell centres, following the mesh triangles with a missing corner |
+| Cell indices | Instance order matches the grid's storage order |
+| Mesh closure | Every edge used exactly twice; wall normals point outwards; built later = built with the load |
+| Stepped section | Cut at every cell edge, one flat step per cell, fallback to regular sampling |
+| Picking | Finds a column out to its outer edge; the smooth surface stops at the cell centres |
 | Virtual borehole | Units stack top-down with correct depths and CSV |
 | Cross-section | Polyline sampling and unit runs |
 | Vocabulary codes | File-name codes, PID `.html` links, name agreement |

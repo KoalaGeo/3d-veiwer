@@ -1,12 +1,14 @@
 // Sparse storage and sampling of one gridded geological layer (top & base elevation per cell).
 //
 // Geo3D "sgrid" layers (format "geus") are flat arrays [i, j, top, base, i, j, top, base, ...]
-// where node (i, j) sits at (origin.x + i * size.x, origin.y + j * size.y). Cells are stored
-// as runs of consecutive i per row j, so memory stays proportional to the cells present
-// (layers often cover only a small part of the model's bounding box).
+// where cell (i, j) is centred at (origin.x + i * size.x, origin.y + j * size.y) and is
+// size.x by size.y wide. Cells are stored as runs of consecutive i per row j, so memory stays
+// proportional to the cells present (layers often cover only a small part of the model).
 //
-// Sampling interpolates on exactly the same triangles that layerBuild.js draws in 3D, so
-// virtual boreholes and cross-sections agree with what the user sees.
+// sample() returns the cell under a point: the model's own values, as the cells view draws
+// them. Virtual boreholes, cross-sections and the inspect popup all use it. sampleSmooth()
+// interpolates on the triangles of the smooth view (through the cell centres) and is used
+// only for picking while that view is shown.
 
 export class SparseGrid {
   /** @param {ReturnType<typeof import('./layerBuild.js').buildLayer>['grid']} spec */
@@ -14,7 +16,7 @@ export class SparseGrid {
     Object.assign(this, spec);
   }
 
-  /** Index of node (i, j) into top/base, or -1 when absent. */
+  /** Index of cell (i, j) into top/base, or -1 when absent. */
   index(i, j) {
     const r = j - this.j0;
     if (r < 0 || r >= this.h) return -1;
@@ -27,16 +29,31 @@ export class SparseGrid {
     return -1;
   }
 
-  /** Node coordinates of (i, j). */
+  /** Map coordinates of the centre of cell (i, j). */
   nodeXY(i, j) {
     return [this.ox + i * this.dx, this.oy + j * this.dy];
   }
 
+  /** Index of the cell containing map position (x, y), or -1. A point on a shared edge belongs to the cell east / north of it. */
+  cellIndexAt(x, y) {
+    return this.index(Math.floor((x - this.ox) / this.dx + 0.5), Math.floor((y - this.oy) / this.dy + 0.5));
+  }
+
   /**
-   * Top and base elevation at map position (x, y), interpolated on the drawn triangulation.
+   * Top and base elevation of the cell containing map position (x, y).
    * @returns {{top:number, base:number} | null} null when the layer is absent there.
    */
   sample(x, y) {
+    const k = this.cellIndexAt(x, y);
+    return k < 0 ? null : { top: this.top[k], base: this.base[k] };
+  }
+
+  /**
+   * Top and base elevation at map position (x, y), interpolated on the smooth view's
+   * triangles through the cell centres (layerBuild.js meshFromGrid).
+   * @returns {{top:number, base:number} | null} null when the smooth surface is absent there.
+   */
+  sampleSmooth(x, y) {
     const fi = (x - this.ox) / this.dx;
     const fj = (y - this.oy) / this.dy;
     let i = Math.floor(fi);
@@ -85,13 +102,13 @@ export class SparseGrid {
     return null;
   }
 
-  /** Map-space bounding box of the nodes. */
+  /** Map-space bounding box of the cells (outer cell edges). */
   extent() {
     return {
-      xmin: this.ox + this.iMin * this.dx,
-      xmax: this.ox + this.iMax * this.dx,
-      ymin: this.oy + this.j0 * this.dy,
-      ymax: this.oy + (this.j0 + this.h - 1) * this.dy,
+      xmin: this.ox + (this.iMin - 0.5) * this.dx,
+      xmax: this.ox + (this.iMax + 0.5) * this.dx,
+      ymin: this.oy + (this.j0 - 0.5) * this.dy,
+      ymax: this.oy + (this.j0 + this.h - 0.5) * this.dy,
     };
   }
 }

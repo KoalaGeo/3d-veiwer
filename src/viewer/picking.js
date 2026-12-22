@@ -10,9 +10,10 @@
  * @param {{xmin,xmax,ymin,ymax,zmin,zmax}} opts.box  model-space box to search (bbox ∩ slice box)
  * @param {(x:number,y:number,z:number)=>boolean} [opts.keep]  extra clip test (e.g. section cut)
  * @param {number} opts.step     horizontal step in metres
+ * @param {boolean} [opts.smooth]  pick the smooth surfaces (sampleSmooth) instead of the cells
  * @returns {{x:number,y:number,z:number,layer:any}|null}
  */
-export function pickRay(ray, { layers, ve, centre, box, keep, step }) {
+export function pickRay(ray, { layers, ve, centre, box, keep, step, smooth = false }) {
   if (!layers.length) return null;
   const [cx, cy] = centre;
   // Ray in model (map) coordinates: x = X + cx, y = -Z + cy, z = Y / ve
@@ -55,7 +56,7 @@ export function pickRay(ray, { layers, ve, centre, box, keep, step }) {
     for (let k = 0; k < layers.length; k++) {
       const e = ext[k];
       if (p[0] < e.xmin - 1e-6 || p[0] > e.xmax + 1e-6 || p[1] < e.ymin - 1e-6 || p[1] > e.ymax + 1e-6) continue;
-      const s = layers[k].grid.sample(p[0], p[1]);
+      const s = smooth ? layers[k].grid.sampleSmooth(p[0], p[1]) : layers[k].grid.sample(p[0], p[1]);
       if (s && p[2] <= s.top && p[2] >= s.base && s.top > bestTop) { best = layers[k]; bestTop = s.top; }
     }
     return best;

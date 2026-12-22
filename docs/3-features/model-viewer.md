@@ -1,7 +1,7 @@
 ---
 title: Model Viewer
 status: current
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Model Viewer
@@ -11,8 +11,24 @@ updated: 2026-12-20
 ## Overview
 
 Opening `#/model/<source>/<id>` loads the model's units in a pool of 2–4 Web Workers. Each worker
-fetches a `.g3d` file, parses it and builds a closed mesh. Units appear as they finish, and a
+fetches a `.g3d` file and parses it into a sparse grid. Units appear as they finish, and a
 progress box reports any that fail.
+
+---
+
+## Cells and Smooth
+
+| View | What it draws |
+|------|---------------|
+| **Cells** (default) | Every grid cell as a flat-topped column, from its base to its top, as in the model data. Patches one cell wide show up. |
+| **Smooth** | Surfaces joined through the cell centres, with side walls. Softer, but each unit ends half a cell inside its edge and patches narrower than two cells are not drawn. |
+
+Switch with the **Cells / Smooth** buttons in the toolbar or the C key. The choice is remembered in
+the browser. Smooth surfaces are built in the workers the first time you switch, and freed when you
+switch back.
+
+Boreholes, sections and the inspect popup always report the cell values, as drawn in the Cells view.
+In the Smooth view, clicking picks the smooth surface you see, then reports the cell under that point.
 
 ---
 
@@ -20,7 +36,7 @@ progress box reports any that fail.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│ ← Models  Title          [Inspect][Borehole][Section]  Vertical × ─○─ │
+│ ← Models  Title   [Inspect][Borehole][Section]  Vertical ─○─ [Cells|Smooth] │
 ├───────────────┬──────────────────────────────────────────────────────┤
 │ Layers│Slice│About │                                      (N)        │
 │ ▾ Group  [✓]  │                3D view                               │
@@ -97,6 +113,7 @@ Picks respect the slice box and the section cut.
 | B | Virtual borehole tool |
 | S | Cross-section tool |
 | R | Reset view |
+| C | Switch between Cells and Smooth |
 | Enter | Finish the section being drawn |
 | Backspace | Remove the last section point |
 | Esc | Close help, cancel the section, or close the popup |

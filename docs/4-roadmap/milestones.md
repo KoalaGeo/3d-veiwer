@@ -17,6 +17,7 @@ A working viewer for every BGS Geo3D model, loading live from osgeodev.
 - [x] Catalogue with footprint map and cards
 - [x] Geo3D loader with MinIO `?prefix=` resolution
 - [x] Sparse grids and closed meshes built in Web Workers
+- [x] Cell columns by default, as in the data; smooth surfaces as an option
 - [x] Layer tree with show/hide, opacity and solo
 - [x] Slice box with solid cut faces
 - [x] Inspect tool, vertical exaggeration, north arrow, screenshots

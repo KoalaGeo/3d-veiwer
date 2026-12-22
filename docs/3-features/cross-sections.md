@@ -1,7 +1,7 @@
 ---
 title: Cross-sections
 status: current
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Cross-sections
@@ -45,7 +45,9 @@ geometry as the model, so they agree.
 | **Flip side** | Keeps the other side of the cut |
 | **SVG / CSV** | Download the section |
 
-Sample spacing is half the smallest grid cell, up to 6,000 samples along the line.
+The line is cut wherever it crosses a cell edge, so each unit shows as a flat step per cell, exactly
+as the cells are drawn in 3D. A line that would cross more than 6,000 cell edges is instead sampled
+every half cell, up to 12,000 samples. CSV rows come in pairs: the start and end of each step.
 
 ---
 
@@ -64,6 +66,6 @@ distance_m,easting,northing,<unit> top_mOD,<unit> base_mOD,…
 
 | Part | File |
 |------|------|
-| Sampling (`computeSection`, `samplePolyline`) | `src/viewer/analysis.js` |
+| Sampling (`computeSection`, `sampleCellSteps`, `samplePolyline`) | `src/viewer/analysis.js` |
 | Section SVG | `src/viewer/panels.js` |
 | Fence, cursor and cut plane | `src/viewer/scene.js` |
