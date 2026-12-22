@@ -26,8 +26,10 @@ setup, Docker and deployment).
 ## Features
 
 - **Model catalogue**: a map of model footprints plus cards with descriptions, read from `projectsList.json`.
-- **3D view** (three.js): each geological unit is a closed solid (top, base and side walls) built from the
-  Geo3D grid. You can set vertical exaggeration, rotate, pan and zoom, view from above, and see a north arrow.
+- **3D view** (three.js): every grid cell of every unit is drawn as a flat-topped column, as in the
+  Geo3D data, so patches one cell wide show up. **Cells / Smooth** (key C) switches to smooth surfaces
+  through the cell centres instead; the choice is remembered. You can set vertical exaggeration, rotate,
+  pan and zoom, view from above, and see a north arrow.
 - **Layer tree**: units grouped as in the model (e.g. Artificial / Superficial / Bedrock). Each unit has
   show/hide, opacity and "solo".
 - **Virtual borehole**: click the model, or type an easting/northing. The log lists each unit with its top
@@ -56,8 +58,8 @@ setup, Docker and deployment).
     [BGS TDM policy](https://data.bgs.ac.uk/licences/tdm-policy.json) before reusing it.
 - **About**: the model's description, sanitised, with extent, grid size, CRS and a link to the source data.
 
-Section and borehole values are interpolated on exactly the triangles drawn in 3D, so the 2D and 3D
-views agree.
+Boreholes, sections and the inspect popup report each cell's own top and base, as drawn in the Cells
+view, whichever view is shown. Sections step at every cell edge they cross.
 
 ## Data format (as published by BGS)
 
@@ -97,7 +99,7 @@ The proxies are now optional:
 ```bash
 npm install
 npm run dev        # http://localhost:5173 (live data via the dev proxy; honours HTTPS_PROXY)
-npm test           # unit tests (grid sampling, mesh closure, borehole, section, URL resolution)
+npm test           # unit tests (cell sampling, smooth mesh, borehole, stepped section, picking, URLs)
 npm run build      # static site in dist/
 ```
 
@@ -137,8 +139,8 @@ Its server must send a CORS header that allows this site.
 | --- | --- |
 | `src/data/urls.js` | URL resolution (incl. MinIO `?prefix=`), multilingual labels, CRS |
 | `src/data/catalogue.js` | Loading sources / projectsList / project.json; error explanations |
-| `src/viewer/layerBuild.js` | Grid → sparse storage + closed mesh (runs in a Web Worker) |
-| `src/viewer/grid.js` | Sparse grid lookup and mesh-consistent interpolation |
+| `src/viewer/layerBuild.js` | Grid → sparse storage, cell indices, smooth mesh on demand (in a Web Worker) |
+| `src/viewer/grid.js` | Sparse grid lookup: the cell under a point, or smooth interpolation |
 | `src/viewer/analysis.js` | Virtual borehole and cross-section computation, CSV export |
 | `src/viewer/picking.js` | Mouse picking by ray-marching the grids |
 | `src/viewer/scene.js` | three.js scene, clipping (slice/cut) with solid cut faces, markers |

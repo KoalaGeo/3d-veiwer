@@ -1,21 +1,35 @@
-// Build the sparse grid and a closed triangle mesh (top, base and side walls) for one layer.
-// Pure function with typed-array output, so it runs in a Web Worker and in Node tests.
+// One layer's sparse grid, the cell indices for the columns view, and the smooth closed mesh
+// (top, base and side walls). Pure functions with typed-array output, so they run in a Web
+// Worker and in Node tests.
+//
+// Each record [i, j, top, base] is a cell centred at (origin.x + i * size.x, origin.y + j * size.y)
+// and size.x by size.y wide, as the Geo3D viewer draws it.
 //
 // Local 3D frame (three.js, Y up):  X = x - cx,  Y = z (elevation, m),  Z = -(y - cy)
 // so map north points to -Z, and vertical exaggeration is a scale on Y.
 
 /**
+ * Grid and (optionally) the smooth mesh for one layer.
  * @param {ArrayLike<number>} flat  [i, j, top, base, ...]
- * @param {[number, number]} origin  node (0,0) map coordinates
- * @param {[number, number]} size    node spacing
+ * @param {[number, number]} origin  centre of cell (0,0), map coordinates
+ * @param {[number, number]} size    cell size
  * @param {[number, number]} centre  map coordinates of the local frame origin
+ * @param {{mesh?: boolean}} [opts]  mesh: false skips the smooth mesh (cells view draws from the grid)
  */
-export function buildLayer(flat, origin, size, centre) {
+export function buildLayer(flat, origin, size, centre, { mesh = true } = {}) {
+  const grid = buildGrid(flat, origin, size);
+  return { grid, mesh: mesh ? meshFromGrid(grid, centre) : null };
+}
+
+/**
+ * Sparse grid: cells stored as runs of consecutive i per row j, with top and base per cell.
+ * @param {ArrayLike<number>} flat  [i, j, top, base, ...]
+ */
+export function buildGrid(flat, origin, size) {
   const n = Math.floor(flat.length / 4);
   if (n === 0) throw new Error('layer has no cells');
   const [ox, oy] = origin;
   const [dx, dy] = size;
-  const [cx, cy] = centre;
 
   let iMin = Infinity, iMax = -Infinity, jMin = Infinity, jMax = -Infinity;
   let zMin = Infinity, zMax = -Infinity;
@@ -31,18 +45,17 @@ export function buildLayer(flat, origin, size, centre) {
   const w = iMax - iMin + 1;
   const h = jMax - jMin + 1;
 
-  // Transient dense index (one Int32 per bounding-box node) used for ordering and meshing.
+  // Transient dense index (one Int32 per bounding-box cell) used for ordering.
   const dense = new Int32Array(w * h).fill(-1);
   for (let k = 0; k < n; k++) {
     dense[(flat[4 * k + 1] - jMin) * w + (flat[4 * k] - iMin)] = k;
   }
 
-  // Sorted (row-major) node order -> sparse runs.
+  // Sorted (row-major) cell order -> sparse runs.
   const top = new Float32Array(n);
   const base = new Float32Array(n);
   const rowStart = new Int32Array(h + 1);
   const runsI0 = [], runsLen = [], runsOff = [];
-  const sortedOf = new Int32Array(w * h).fill(-1); // dense position -> sorted index
   let s = 0;
   for (let r = 0; r < h; r++) {
     rowStart[r] = runsI0.length;
@@ -54,21 +67,54 @@ export function buildLayer(flat, origin, size, centre) {
         runsLen[runsLen.length - 1]++;
         top[s] = flat[4 * k + 2];
         base[s] = flat[4 * k + 3];
-        sortedOf[r * w + c] = s;
         s++;
       } else inRun = false;
     }
   }
   rowStart[h] = runsI0.length;
 
-  const grid = {
+  return {
     ox, oy, dx, dy, j0: jMin, h, iMin, iMax,
     rowStart, runI0: Int32Array.from(runsI0), runLen: Int32Array.from(runsLen), runOff: Int32Array.from(runsOff),
     top, base, count: n, zMin, zMax,
   };
+}
 
-  const mesh = buildMesh();
-  return { grid, mesh };
+/**
+ * Per-cell (i - iMin, j - j0) pairs in storage order, for drawing each cell as an instanced
+ * column. Uint16 when the grid fits (4 bytes per cell), otherwise Float32.
+ * @param {ReturnType<typeof buildGrid>} grid
+ */
+export function cellIndices(grid) {
+  const { rowStart, runI0, runLen, runOff, h, iMin, iMax, count } = grid;
+  const ij = iMax - iMin < 65536 && h <= 65536 ? new Uint16Array(count * 2) : new Float32Array(count * 2);
+  for (let r = 0; r < h; r++) {
+    for (let q = rowStart[r]; q < rowStart[r + 1]; q++) {
+      const c0 = runI0[q] - iMin;
+      for (let k = 0, s = runOff[q]; k < runLen[q]; k++, s++) { ij[2 * s] = c0 + k; ij[2 * s + 1] = r; }
+    }
+  }
+  return ij;
+}
+
+/**
+ * Smooth, closed triangle mesh (top, base and side walls) through the cell centres.
+ * Cells with too few neighbours to form a triangle are not drawn (see the cells view).
+ * @param {ReturnType<typeof buildGrid>} grid
+ * @param {[number, number]} centre  map coordinates of the local frame origin
+ */
+export function meshFromGrid(grid, centre) {
+  const { ox, oy, dx, dy, iMin, iMax, j0: jMin, h, rowStart, runI0, runLen, runOff, top, base, count: n } = grid;
+  const [cx, cy] = centre;
+  const w = iMax - iMin + 1;
+  const sortedOf = new Int32Array(w * h).fill(-1); // dense position -> sorted index
+  for (let r = 0; r < h; r++) {
+    for (let q = rowStart[r]; q < rowStart[r + 1]; q++) {
+      const c0 = runI0[q] - iMin;
+      for (let k = 0; k < runLen[q]; k++) sortedOf[r * w + c0 + k] = runOff[q] + k;
+    }
+  }
+  return buildMesh();
 
   function buildMesh() {
     const at = (c, r) => (c < 0 || r < 0 || c >= w || r >= h ? -1 : sortedOf[r * w + c]);

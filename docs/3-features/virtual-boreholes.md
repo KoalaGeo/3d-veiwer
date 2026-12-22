@@ -1,7 +1,7 @@
 ---
 title: Virtual Boreholes
 status: current
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Virtual Boreholes
@@ -12,7 +12,7 @@ updated: 2026-12-20
 
 A virtual borehole samples every visible unit at one easting and northing. It lists the units from
 the top down, with elevations, thicknesses and depths below the modelled ground surface. The values
-come from the same triangles that the 3D view draws.
+are the model's own values for the grid cell that contains the point, as drawn in the Cells view.
 
 > **Note:** A geological model is an interpretation. Ground conditions at a real borehole may differ.
 
@@ -82,7 +82,7 @@ easting,northing,unit,top_mOD,base_mOD,thickness_m,depth_top_m,depth_base_m
 | Part | File |
 |------|------|
 | Sampling (`computeBorehole`) | `src/viewer/analysis.js` |
-| Interpolation on the mesh triangles | `src/viewer/grid.js` |
+| The cell under a point (`SparseGrid.sample`) | `src/viewer/grid.js` |
 | Log graphic (SVG) | `src/viewer/panels.js` |
 | 3D core and pin | `src/viewer/scene.js` |
 

@@ -10,6 +10,23 @@ updated: 2026-12-22
 
 ## 2026-12-22
 
+### 3D View — Cell Columns
+- Every grid cell is now drawn as a flat-topped column, as the data defines it and as the PGI Geo3D
+  viewer shows it. The old surfaces joined cell centres, which ended each unit half a cell inside
+  its edge and dropped patches under two cells wide: in Holderness the Levee unit (99 cells) was
+  not drawn at all, and only a third of Worked Ground showed
+- **Cells / Smooth** toolbar switch (key C) keeps the smooth surfaces as an option; remembered in
+  the browser. Smooth meshes are built on first use and freed when you switch back
+- Boreholes, sections and the inspect popup now report each cell's own values instead of values
+  interpolated between cell centres. A borehole anywhere inside a cell finds every unit there
+  (Holderness Levee: 99 of 99 cells, was 0)
+- Sections step at every cell edge they cross
+
+### Cross-Section Fixes
+- The **Finish section** button reported "section line has zero length" and drew nothing. It passed
+  the click event in place of the points. Enter and clicking the last point again were not affected
+- Typing only point A in the section form drew a line to grid point 0, 0. It now asks for both points
+
 ### Data Access
 - osgeodev.bgs.ac.uk now sends `Access-Control-Allow-Origin: *`, so the GitHub Pages build reads the
   models directly. Checked with all 8 models (178 layers) loaded from another origin with no proxy

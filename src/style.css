@@ -74,6 +74,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .ve { display: flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--muted); }
 .ve input { width: 110px; }
 .ve-value { min-width: 30px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; padding-inline: 10px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); position: relative; }
 .viewer-body { flex: 1; display: flex; min-height: 0; }
 .sidebar { width: 300px; flex: none; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
 .tabs { display: flex; border-bottom: 1px solid var(--line); }

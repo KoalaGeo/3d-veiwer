@@ -9,6 +9,8 @@ import { fetchUrl, explainAccessError, DataAccessError } from '../data/catalogue
 import { vocabCard } from './vocabCard.js';
 
 const fmtE = (v) => Math.round(v).toLocaleString('en-GB');
+const SURFACE_KEY = 'geo3d.surface'; // remembered choice: 'cells' (default) or 'smooth'
+const savedSurface = () => { try { return localStorage.getItem(SURFACE_KEY) === 'smooth' ? 'smooth' : 'cells'; } catch { return 'cells'; } };
 const fmtZ = (v) => `${v.toFixed(2)} m`;
 
 /**
@@ -40,6 +42,7 @@ export function mountViewer(host, model) {
     fence: true,
     cut: false,
     cutFlip: false,
+    surface: savedSurface(),
   };
 
   // ---------------------------------------------------------------- layout
@@ -47,6 +50,8 @@ export function mountViewer(host, model) {
     el('button', { class: 'tool', 'data-tool': id, title: `${label} (${key})`, onclick: () => setTool(id) }, el('span', { class: 'icon', 'aria-hidden': 'true', text: icon }), label);
   const veInput = el('input', { type: 'range', min: model.scaleZ.min, max: model.scaleZ.max, step: model.scaleZ.step, value: state.ve, 'aria-label': 'Vertical exaggeration' });
   const veLabel = el('output', { class: 've-value', text: `×${state.ve}` });
+  const surfaceBtn = (mode, label, title) =>
+    el('button', { 'data-surface': mode, 'aria-pressed': String(state.surface === mode), title, onclick: () => setSurface(mode), text: label });
 
   const topbar = el('header', { class: 'topbar' },
     el('a', { href: '#/', class: 'back', title: 'All models' }, '←', el('span', { class: 'hide-sm', text: ' Models' })),
@@ -57,6 +62,10 @@ export function mountViewer(host, model) {
       toolBtn('section', 'Cross-section', 'S', '⟋'),
     ),
     el('label', { class: 've', title: 'Vertical exaggeration' }, el('span', { class: 'hide-sm', text: 'Vertical ×' }), veInput, veLabel),
+    el('div', { class: 'seg', role: 'group', 'aria-label': 'Surface style' },
+      surfaceBtn('cells', 'Cells', 'Draw every grid cell as a column, as in the model data (C)'),
+      surfaceBtn('smooth', 'Smooth', 'Join the cell centres into smooth surfaces; small patches may not show (C)'),
+    ),
     el('div', { class: 'toolgroup' },
       el('button', { class: 'icon-btn', title: 'View from above', onclick: () => scene.topView(), text: '⊙' }),
       el('button', { class: 'icon-btn', title: 'Reset view (R)', onclick: () => scene.resetView(), text: '⟲' }),
@@ -106,9 +115,10 @@ export function mountViewer(host, model) {
         el('li', {}, el('b', { text: 'Virtual borehole (B)' }), ': click the model to drill. The log lists each unit with top, base and thickness, and can be downloaded as CSV. You can also type an easting/northing.'),
         el('li', {}, el('b', { text: 'Cross-section (S)' }), ': click two or more points, then click the last point again, press Enter or choose Finish. Hover the section to locate it in 3D; click it to drill a borehole there.'),
         el('li', {}, el('b', { text: 'Slice' }), ': trim the model with an easting / northing / elevation box to see inside.'),
+        el('li', {}, el('b', { text: 'Cells / Smooth (C)' }), ': Cells draws every grid cell as a column, exactly as in the model data. Smooth joins the cell centres into smooth surfaces, which looks softer but can hide patches only a cell or two wide.'),
         el('li', {}, 'Coordinates are ', el('b', { text: model.crs }), ' (British National Grid for BGS models); elevations in metres above Ordnance Datum.'),
       ),
-      el('p', { class: 'muted', text: 'Section and borehole values are interpolated from the model grids and match what is drawn in 3D. A geological model is an interpretation; ground conditions may differ.' }),
+      el('p', { class: 'muted', text: 'Boreholes, sections and the inspect popup report the model\'s own cell values, as drawn in the Cells view, whichever view is shown. A geological model is an interpretation; ground conditions may differ.' }),
       el('button', { class: 'primary', onclick: () => toggleHelp(false), text: 'Close' }),
     ),
   );
@@ -117,6 +127,7 @@ export function mountViewer(host, model) {
   setChildren(host, viewer);
 
   const scene = new ModelScene(canvasHost, model, state.ve);
+  scene.surface = state.surface;
   scene.onRender = () => { compass.style.setProperty('--heading', `${-scene.headingDeg()}deg`); };
 
   veInput.addEventListener('input', () => {
@@ -193,31 +204,61 @@ export function mountViewer(host, model) {
       const job = jobs.get(data.jobId);
       jobs.delete(data.jobId);
       idle.push(w);
-      if (job) onLayerResult(job.layer, data);
+      if (job?.type === 'mesh') onMeshResult(job.layer, data);
+      else if (job) onLayerResult(job.layer, data);
       pump();
     };
   }
   function queueLayer(l, urgent = false) {
     if (l.status !== 'pending' || !l.supported) return;
     l.status = 'loading';
-    (urgent ? queue.unshift.bind(queue) : queue.push.bind(queue))(l);
+    const job = { type: 'load', layer: l };
+    if (urgent) queue.unshift(job); else queue.push(job);
+    pump();
+  }
+  /** Build a layer's smooth mesh from its loaded grid (smooth view only). */
+  function queueMesh(l) {
+    if (!l?.grid || l.meshPending) return;
+    l.meshPending = true;
+    queue.push({ type: 'mesh', layer: l });
     pump();
   }
   function pump() {
     while (idle.length && queue.length) {
-      const l = queue.shift();
+      const job = queue.shift();
+      const l = job.layer;
+      if (job.type === 'mesh' && !scene.needsSmooth(l.id)) { l.meshPending = false; continue; }
       const w = idle.pop();
       const jobId = ++jobSeq;
-      jobs.set(jobId, { layer: l });
-      w.postMessage({ jobId, url: fetchUrl(l.url), origin: l.voxel.origin, size: l.voxel.size, centre: scene.centre });
+      jobs.set(jobId, job);
+      if (job.type === 'mesh') w.postMessage({ jobId, type: 'mesh', grid: l.grid, centre: scene.centre });
+      else w.postMessage({ jobId, type: 'load', url: fetchUrl(l.url), origin: l.voxel.origin, size: l.voxel.size, centre: scene.centre, smooth: state.surface === 'smooth' });
     }
+    updateProgress();
+  }
+  function onMeshResult(l, data) {
+    l.meshPending = false;
+    if (data.ok) scene.setSmoothMesh(l.id, data.mesh);
+    else console.warn(`Smooth surface for ${l.label} could not be built: ${data.error}`);
+    updateProgress();
+  }
+  function setSurface(mode) {
+    if (mode === state.surface) return;
+    state.surface = mode;
+    try { localStorage.setItem(SURFACE_KEY, mode); } catch { /* storage unavailable: not remembered */ }
+    for (const b of topbar.querySelectorAll('[data-surface]')) b.setAttribute('aria-pressed', String(b.dataset.surface === mode));
+    if (mode === 'cells') {
+      for (let k = queue.length - 1; k >= 0; k--) if (queue[k].type === 'mesh') { queue[k].layer.meshPending = false; queue.splice(k, 1); }
+    }
+    for (const id of scene.setSurface(mode)) queueMesh(byId.get(id));
     updateProgress();
   }
   function onLayerResult(l, data) {
     if (data.ok) {
       l.grid = new SparseGrid(data.grid);
       l.status = 'ready';
-      scene.addLayer(l.id, data.mesh, l.color, l.visible);
+      scene.addLayer(l.id, l.grid, l.color, l.visible, data.mesh);
+      if (scene.needsSmooth(l.id)) queueMesh(l);
     } else {
       l.status = 'error';
       l.error = data.error;
@@ -234,9 +275,12 @@ export function mountViewer(host, model) {
     const total = layers.filter((l) => l.supported && l.status !== 'pending').length;
     const done = layers.filter((l) => l.status === 'ready' || l.status === 'error').length;
     const failed = layers.filter((l) => l.status === 'error').length;
+    const smoothing = layers.filter((l) => l.meshPending).length;
     progress.querySelector('.bar').style.width = `${total ? (100 * done) / total : 0}%`;
-    progress.querySelector('.label').textContent = done < total ? `Loading layers ${done}/${total}` : failed ? `${failed} layer${failed > 1 ? 's' : ''} could not be loaded` : '';
-    progress.classList.toggle('done', done >= total);
+    progress.querySelector('.label').textContent = done < total ? `Loading layers ${done}/${total}`
+      : smoothing ? `Building smooth surfaces · ${smoothing} to go`
+        : failed ? `${failed} layer${failed > 1 ? 's' : ''} could not be loaded` : '';
+    progress.classList.toggle('done', done >= total && !smoothing);
     progress.classList.toggle('warn', done >= total && failed > 0);
   }
   for (const l of layers) {
@@ -255,6 +299,7 @@ export function mountViewer(host, model) {
     return pickRay(scene.rayFromClient(clientX, clientY), {
       layers: pickable, ve: state.ve, centre: scene.centre, box: searchBox(),
       keep: state.cut ? (x, y) => scene.keepsPoint(x, y) : null, step: minCell / 2,
+      smooth: state.surface === 'smooth', // pick what is drawn; the tools still read the cells
     });
   }
   const loadedLayers = () => layers.filter((l) => l.grid);
@@ -384,7 +429,7 @@ export function mountViewer(host, model) {
       const n = state.draft.length;
       content = [
         n === 0 ? 'Click the model to start a cross-section (point A).' : n === 1 ? 'Click to add point B.' : `${n} points. Click the last point again, press Enter or `,
-        n >= 2 ? el('button', { class: 'primary small', onclick: finishSection, text: 'Finish section' }) : null,
+        n >= 2 ? el('button', { class: 'primary small', onclick: () => finishSection(), text: 'Finish section' }) : null,
         n >= 1 ? el('button', { class: 'small', onclick: () => { state.draft.pop(); scene.setDraftPoints(state.draft); updateHint(); }, text: 'Undo point' }) : null,
         n >= 1 ? el('button', { class: 'small', onclick: () => { state.draft = []; scene.setDraftPoints([]); updateHint(); }, text: 'Cancel' }) : null,
       ];
@@ -454,7 +499,7 @@ export function mountViewer(host, model) {
 
   // ---- cross-sections
   function finishSection(points = state.draft) {
-    if (points.length < 2) return;
+    if (!Array.isArray(points) || points.length < 2) return;
     const loaded = loadedLayers();
     if (!loaded.length) { toast('Layers are still loading.'); return; }
     let sec;
@@ -487,7 +532,13 @@ export function mountViewer(host, model) {
       const b = model.bbox;
       setChildren(sectionBody, el('div', { class: 'empty' },
         el('p', {}, 'Choose ', el('b', { text: 'Cross-section' }), ' and click points on the model, or enter a line (', model.crs, '):'),
-        el('form', { class: 'coord-form', onsubmit: (e) => { e.preventDefault(); const pts = [[+aE.value, +aN.value], [+bE.value, +bN.value]]; if (pts.flat().every(Number.isFinite)) finishSection(pts); } },
+        el('form', { class: 'coord-form', onsubmit: (e) => {
+          e.preventDefault();
+          const inputs = [aE, aN, bE, bN];
+          if (inputs.some((i) => i.value.trim() === '')) { toast('Enter an easting and northing for both A and B, or click points on the model.'); return; }
+          const pts = [[+aE.value, +aN.value], [+bE.value, +bN.value]];
+          if (pts.flat().every(Number.isFinite)) finishSection(pts);
+        } },
           aE, aN, el('span', { text: '→' }), bE, bN, el('button', { class: 'primary small', type: 'submit', text: 'Draw section' })),
         el('p', { class: 'muted', text: `Model extent: E ${fmtE(b.xmin)}–${fmtE(b.xmax)}, N ${fmtE(b.ymin)}–${fmtE(b.ymax)}` }),
       ));
@@ -654,6 +705,7 @@ export function mountViewer(host, model) {
     else if (k === 'b') setTool('borehole');
     else if (k === 's') setTool('section');
     else if (k === 'r') scene.resetView();
+    else if (k === 'c') setSurface(state.surface === 'cells' ? 'smooth' : 'cells');
     else if (k === 'enter' && state.tool === 'section') finishSection();
     else if (k === 'backspace' && state.tool === 'section' && state.draft.length) { state.draft.pop(); scene.setDraftPoints(state.draft); updateHint(); }
     else if (k === 'escape') { if (!helpDlg.hidden) toggleHelp(false); else if (state.draft.length) { state.draft = []; scene.setDraftPoints([]); updateHint(); } else hidePopup(); }
