@@ -10,6 +10,11 @@ updated: 2026-12-22
 
 ## 2026-12-22
 
+### Data Access
+- osgeodev.bgs.ac.uk now sends `Access-Control-Allow-Origin: *`, so the GitHub Pages build reads the
+  models directly. Checked with all 8 models (178 layers) loaded from another origin with no proxy
+- The "blocked" message no longer says that osgeodev only allows the PGI site
+
 ### Data
 - `144_Somerset/assets/alv.g3d` re-uploaded to osgeodev; it had been stored as zeros by the
   2026-12-18 upload. All 178 unit files now load.

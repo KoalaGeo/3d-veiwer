@@ -13,7 +13,7 @@ Inspired by the [PGI Geo3D viewer](https://geo3d.pgi.gov.pl/) and the
 ## Quick Start
 
 ```bash
-# Docker: site + same-origin proxy for the BGS data (works today, whatever osgeodev's CORS header)
+# Docker: site + same-origin proxy and cache for the BGS data
 docker compose up -d          # http://localhost:8080
 
 # Development with live reload
@@ -71,31 +71,23 @@ Node `(i, j)` lies at `origin + (i·size_x, j·size_y)`: the `origin` is the cen
 in EPSG:27700 for BGS. `top` and `base` are elevations in m OD. On MinIO, relative asset paths are
 resolved *inside* the `?prefix=` parameter (see `src/data/urls.js`).
 
-## ⚠️ Browser access (CORS): needs one change on the BGS server
+## Browser access (CORS)
 
-`osgeodev.bgs.ac.uk` currently answers every request with
-
-```
-Access-Control-Allow-Origin: https://geo3d.pgi.gov.pl
-```
-
-whatever origin asks. So browsers only let the PGI site read the data. A copy of this viewer on
-`https://<user>.github.io` will show a clear "blocked by CORS" message until BGS changes that
-header to either
+Since 2026-12-22 `osgeodev.bgs.ac.uk` answers with
 
 ```
 Access-Control-Allow-Origin: *
 ```
 
-(simplest; the data is already public and no cookies are needed), or to an allow-list that echoes
-back the requesting origin when it is PGI's or this site's. Nothing in the viewer needs to change
-after that.
+so browsers let any site read the models, including this viewer on GitHub Pages. (Before that it
+allowed only `https://geo3d.pgi.gov.pl`.) Checked the same day: the production build, served from
+another origin with no proxy, loaded all 8 models (178 layers) straight from osgeodev.
 
-While waiting there are three workarounds:
+The proxies are now optional:
 
-1. **Docker works today:** `docker compose up -d` serves the site with nginx and proxies osgeodev on
-   the same origin, with a cache. See [docs/5-technical/docker.md](docs/5-technical/docker.md).
-2. **Local development works today:** `npm run dev` proxies osgeodev through the Vite dev server.
+1. **Docker:** `docker compose up -d` serves the site with nginx and proxies osgeodev on the same
+   origin, with a cache. See [docs/5-technical/docker.md](docs/5-technical/docker.md).
+2. **Local development:** `npm run dev` proxies osgeodev through the Vite dev server.
 3. **Optional mirror (off by default):** set the repository variable `MIRROR_DATA=true`. The Pages
    build then copies the data (~135 MB) into the site as a fallback. Check the data licence first:
    the model descriptions say "© UKRI British Geological Survey. All rights reserved".

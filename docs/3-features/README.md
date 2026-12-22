@@ -1,7 +1,7 @@
 ---
 title: Features Overview
 status: current
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Features Overview
@@ -116,5 +116,5 @@ Ways to run the viewer. See [Deployment](../5-technical/deployment.md) and [Dock
 | Cross-sections | ✅ |
 | Vocabulary lookup | ✅ |
 | Docker image | ✅ |
-| GitHub Pages | 🔄 Workflow ready; blocked by osgeodev CORS |
+| GitHub Pages | 🔄 Workflow ready; Pages not yet switched on |
 | More publishers | 📋 |

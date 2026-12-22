@@ -1,7 +1,7 @@
 ---
 title: Docker
 status: current
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Docker
@@ -11,8 +11,8 @@ updated: 2026-12-21
 ## Overview
 
 The image serves the built site and proxies osgeodev on the same origin. Browsers then read the
-models from the viewer's own address, so osgeodev's CORS policy does not matter. This is the way to
-run the viewer for users today.
+models from the viewer's own address, so the viewer works whatever a publisher's CORS policy, and
+the cache saves repeat downloads.
 
 ```
 ┌──────────────┐      ┌─────────────────────────────────────────┐      ┌──────────────────────┐
@@ -62,7 +62,7 @@ Copy `.env.example` to `.env` and change what you need. The defaults work withou
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `GEO3D_PORT` | `8080` | Host port |
-| `GEO3D_LIVE_PROXY` | `on` | `off` makes the browser fetch osgeodev directly (only works once osgeodev allows CORS) |
+| `GEO3D_LIVE_PROXY` | `on` | `off` makes the browser fetch osgeodev directly (works since osgeodev allowed any origin on 2026-12-22) |
 | `GEO3D_CACHE` | `on` | Keep proxied files in the `geo3d-cache` volume |
 | `GEO3D_CACHE_TTL` | `1h` | How long a cached file is used before it is fetched again |
 | `GEO3D_CACHE_MAX_SIZE` | `2g` | Largest the cache may grow; the whole BGS set is about 135 MB |
@@ -170,5 +170,5 @@ location /geo3d/ {
 | Log shows `05-geo3d.envsh: line 4: : not found`, exit code 127 | Windows (CRLF) line endings in an image built before this was fixed | Pull the latest code and run `docker compose up -d` again |
 | Container exits at once with `geo3d: …` | A setting has the wrong form | The message names the setting |
 | Models fail with 502 | The container cannot reach osgeodev | Check outbound HTTPS and DNS from the host |
-| Models fail with 404 from `/__live/` | `GEO3D_LIVE_PROXY=off` | Turn it on, or wait for osgeodev to allow CORS |
+| Models fail with 404 from `/__live/` | `GEO3D_LIVE_PROXY=off` | Turn it on |
 | Old data after BGS updates a model | Cached copy still fresh | Wait for `GEO3D_CACHE_TTL`, or `docker compose down -v` |

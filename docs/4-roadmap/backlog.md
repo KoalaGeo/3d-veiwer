@@ -12,8 +12,6 @@ updated: 2026-12-22
 
 ### Data Access
 
-- **CORS on osgeodev**: ask BGS to send `Access-Control-Allow-Origin: *` on GET responses, so the
-  GitHub Pages build can read the models
 - **Upload check**: a script that flags any all-zero file in the bucket from its ETag, to run after each upload
 
 ### Deployment
